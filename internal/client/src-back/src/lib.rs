@@ -1,8 +1,9 @@
 #[cfg(target_os = "linux")]
 use futures_util::StreamExt;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     sync::{
@@ -351,6 +352,16 @@ async fn core_request(
         "start_audio",
         "set_monitor",
         "stop_audio",
+        "soundpad_list",
+        "soundpad_add",
+        "soundpad_rename",
+        "soundpad_set_shortcut",
+        "soundpad_trim",
+        "soundpad_delete",
+        "soundpad_play",
+        "soundpad_stop",
+        "soundpad_get_audio",
+        "soundpad_set_settings",
         "meters",
     ];
     if !ALLOWED_METHODS.contains(&method.as_str()) {
@@ -410,6 +421,68 @@ async fn configure_native_hotkey(
         manager.unregister(shortcut.as_str())
     };
     result.map_err(|error| error.to_string())
+}
+
+#[derive(Clone, Deserialize)]
+struct SoundpadShortcutEntry {
+    id: String,
+    shortcut: String,
+}
+
+#[derive(Default)]
+struct SoundpadShortcutState(Mutex<Vec<String>>);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WaylandShortcutsResult {
+    bypass_description: Option<String>,
+    soundpad_descriptions: HashMap<String, String>,
+}
+
+#[tauri::command]
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+async fn configure_soundpad_hotkeys(
+    app: tauri::AppHandle,
+    state: State<'_, SoundpadShortcutState>,
+    entries: Vec<SoundpadShortcutEntry>,
+) -> Result<HashMap<String, String>, String> {
+    if is_wayland_session() {
+        return Err("atalhos nativos indisponíveis nesta sessão Wayland".into());
+    }
+    let manager = app.global_shortcut();
+    let mut active = state
+        .0
+        .lock()
+        .map_err(|_| "estado dos atalhos do soundpad indisponível".to_string())?;
+    for previous in active.drain(..) {
+        let _ = manager.unregister(previous.as_str());
+    }
+    let mut errors = HashMap::new();
+    for entry in entries {
+        let shortcut = entry.shortcut.trim().to_string();
+        let sound_id = entry.id.trim().to_string();
+        if shortcut.is_empty() || sound_id.is_empty() {
+            continue;
+        }
+        let emit_id = sound_id.clone();
+        match manager.on_shortcut(shortcut.as_str(), move |app, _, event| {
+            if matches!(event.state, ShortcutState::Pressed) {
+                let _ = app.emit_to("main", "voxcraft-soundpad-hotkey", json!({ "id": emit_id }));
+            }
+        }) {
+            Ok(()) => active.push(shortcut),
+            Err(error) => {
+                errors.insert(sound_id, error.to_string());
+            }
+        }
+    }
+    Ok(errors)
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+#[tauri::command]
+fn configure_soundpad_hotkeys(_entries: Vec<SoundpadShortcutEntry>) -> Result<HashMap<String, String>, String> {
+    Err("atalhos nativos indisponíveis nesta plataforma".into())
 }
 
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
@@ -533,7 +606,8 @@ async fn set_wayland_global_shortcut(
     app: tauri::AppHandle,
     state: State<'_, PortalShortcutState>,
     shortcut: Option<String>,
-) -> Result<Option<String>, String> {
+    soundpad_shortcuts: Option<Vec<SoundpadShortcutEntry>>,
+) -> Result<Option<WaylandShortcutsResult>, String> {
     let previous = state
         .task
         .lock()
@@ -544,9 +618,15 @@ async fn set_wayland_global_shortcut(
         let _ = previous.join.await;
     }
 
-    let Some(shortcut) = shortcut else {
+    let soundpad_entries: Vec<SoundpadShortcutEntry> = soundpad_shortcuts
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| !entry.id.trim().is_empty() && !entry.shortcut.trim().is_empty())
+        .collect();
+
+    if shortcut.is_none() && soundpad_entries.is_empty() {
         return Ok(None);
-    };
+    }
     if !is_wayland_session() {
         return Err("o portal de atalhos só é usado em sessões Wayland".into());
     }
@@ -554,8 +634,41 @@ async fn set_wayland_global_shortcut(
     use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
 
     const SHORTCUT_ID: &str = "com.cakesweet.voxcraft.toggle_bypass";
-    let preferred_trigger = portal_preferred_trigger(&shortcut)
-        .ok_or_else(|| "combinação não suportada pelo portal de atalhos".to_string())?;
+    const SOUNDPAD_PORTAL_PREFIX: &str = "com.cakesweet.voxcraft.soundpad.";
+
+    let mut definitions: Vec<NewShortcut> = Vec::new();
+    let mut soundpad_portal_ids: Vec<(String, String)> = Vec::new();
+
+    if let Some(ref bypass_shortcut) = shortcut {
+        let preferred_trigger = portal_preferred_trigger(bypass_shortcut)
+            .ok_or_else(|| "combinação não suportada pelo portal de atalhos".to_string())?;
+        definitions.push(
+            NewShortcut::new(
+                SHORTCUT_ID,
+                "Atalho do VoxCraft Studio para alternar a voz original",
+            )
+            .preferred_trigger(preferred_trigger.as_str()),
+        );
+    }
+
+    for (index, entry) in soundpad_entries.iter().enumerate() {
+        if let Some(preferred_trigger) = portal_preferred_trigger(&entry.shortcut) {
+            let portal_id = format!("{SOUNDPAD_PORTAL_PREFIX}{}", entry.id);
+            definitions.push(
+                NewShortcut::new(
+                    portal_id.clone(),
+                    format!("Atalho do Soundpad VoxCraft #{}", index + 1),
+                )
+                .preferred_trigger(preferred_trigger.as_str()),
+            );
+            soundpad_portal_ids.push((portal_id, entry.id.clone()));
+        }
+    }
+
+    if definitions.is_empty() {
+        return Ok(None);
+    }
+
     let portal = GlobalShortcuts::new()
         .await
         .map_err(|error| format!("não foi possível conectar ao portal de atalhos: {error}"))?;
@@ -576,11 +689,6 @@ async fn set_wayland_global_shortcut(
         .await
         .map_err(|error| format!("não foi possível ouvir mudanças de atalho do portal: {error}"))?;
 
-    let definitions = [NewShortcut::new(
-        SHORTCUT_ID,
-        "Atalho do VoxCraft Studio para alternar a voz original",
-    )
-    .preferred_trigger(preferred_trigger.as_str())];
     let binding = async {
         let request = portal
             .bind_shortcuts(&session, &definitions, None, Default::default())
@@ -589,15 +697,32 @@ async fn set_wayland_global_shortcut(
         let response = request
             .response()
             .map_err(|error| format!("o portal não confirmou o atalho: {error}"))?;
-        response
-            .shortcuts()
-            .iter()
-            .find(|bound| bound.id() == SHORTCUT_ID)
-            .map(|bound| bound.trigger_description().to_string())
-            .ok_or_else(|| "o compositor não vinculou o atalho global solicitado".to_string())
+        let bound_shortcuts = response.shortcuts();
+        let bypass_description = if shortcut.is_some() {
+            Some(
+                bound_shortcuts
+                    .iter()
+                    .find(|bound| bound.id() == SHORTCUT_ID)
+                    .map(|bound| bound.trigger_description().to_string())
+                    .ok_or_else(|| "o compositor não vinculou o atalho global solicitado".to_string())?,
+            )
+        } else {
+            None
+        };
+        let mut soundpad_descriptions = HashMap::new();
+        for (portal_id, sound_id) in &soundpad_portal_ids {
+            if let Some(bound) = bound_shortcuts.iter().find(|bound| bound.id() == portal_id) {
+                soundpad_descriptions
+                    .insert(sound_id.clone(), bound.trigger_description().to_string());
+            }
+        }
+        Ok::<WaylandShortcutsResult, String>(WaylandShortcutsResult {
+            bypass_description,
+            soundpad_descriptions,
+        })
     };
-    let description = match binding.await {
-        Ok(description) => description,
+    let result = match binding.await {
+        Ok(result) => result,
         Err(error) => {
             let _ = session.close().await;
             return Err(error);
@@ -625,6 +750,14 @@ async fn set_wayland_global_shortcut(
                     Some(event) if event.shortcut_id() == SHORTCUT_ID => {
                         emit_hotkey(&event_app, "Pressed");
                     }
+                    Some(event) if event.shortcut_id().starts_with(SOUNDPAD_PORTAL_PREFIX) => {
+                        let sound_id = &event.shortcut_id()[SOUNDPAD_PORTAL_PREFIX.len()..];
+                        let _ = event_app.emit_to(
+                            "main",
+                            "voxcraft-soundpad-hotkey",
+                            json!({ "id": sound_id }),
+                        );
+                    }
                     Some(_) => {}
                     None => break false,
                 },
@@ -637,16 +770,23 @@ async fn set_wayland_global_shortcut(
                 },
                 event = shortcuts_changed.next() => match event {
                     Some(event) => {
-                        if let Some(bound) = event
-                            .shortcuts()
-                            .iter()
-                            .find(|bound| bound.id() == SHORTCUT_ID)
-                        {
-                            let _ = event_app.emit_to(
-                                "main",
-                                "voxcraft-global-hotkey",
-                                json!({ "description": bound.trigger_description() }),
-                            );
+                        for bound in event.shortcuts() {
+                            if bound.id() == SHORTCUT_ID {
+                                let _ = event_app.emit_to(
+                                    "main",
+                                    "voxcraft-global-hotkey",
+                                    json!({ "description": bound.trigger_description() }),
+                                );
+                            } else if let Some(sound_id) = bound.id().strip_prefix(SOUNDPAD_PORTAL_PREFIX) {
+                                let _ = event_app.emit_to(
+                                    "main",
+                                    "voxcraft-soundpad-hotkey",
+                                    json!({
+                                        "id": sound_id,
+                                        "description": bound.trigger_description()
+                                    }),
+                                );
+                            }
                         }
                     }
                     None => break false,
@@ -669,12 +809,15 @@ async fn set_wayland_global_shortcut(
             portal,
             session,
         });
-    Ok(Some(description))
+    Ok(Some(result))
 }
 
 #[cfg(not(target_os = "linux"))]
 #[tauri::command]
-fn set_wayland_global_shortcut(_shortcut: Option<String>) -> Result<Option<String>, String> {
+fn set_wayland_global_shortcut(
+    _shortcut: Option<String>,
+    _soundpad_shortcuts: Option<Vec<SoundpadShortcutEntry>>,
+) -> Result<Option<WaylandShortcutsResult>, String> {
     Err("o portal de atalhos Wayland só está disponível no Linux".into())
 }
 
@@ -756,6 +899,7 @@ pub fn run() {
             updater::updater_is_configured,
             is_wayland_session,
             configure_native_hotkey,
+            configure_soundpad_hotkeys,
             set_wayland_global_shortcut,
             configure_wayland_global_shortcut,
             autostart::get_autostart_state,
@@ -776,6 +920,7 @@ pub fn run() {
             // The Windows updater clears Tauri resources before exiting to run NSIS.
             app.resources_table().add(CoreShutdown(Arc::clone(&core)));
             app.manage(core);
+            app.manage(SoundpadShortcutState::default());
             #[cfg(target_os = "linux")]
             app.manage(PortalShortcutState::default());
 

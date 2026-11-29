@@ -337,6 +337,7 @@ class AudioRouter:
         self._bridge_fifo = _SampleFifo(max_samples=16384)
         self._mon_fifo = _SampleFifo(max_samples=16384)
         self.monitor_enabled = False
+        self.soundpad_monitor_enabled = True
         self.active_sr = 48000
         self.active_out_sr = 48000
         self.active_mon_sr = 48000
@@ -748,6 +749,29 @@ class AudioRouter:
             modes.insert(0, (blocksize, "low"))
         return modes
 
+    def _push_monitor_audio(self, processed: np.ndarray, src_sr: int) -> None:
+        if self.monitor_enabled:
+            mon_chunk = _resample_linear(processed, src_sr, self.active_mon_sr)
+            self._mon_fifo.push(mon_chunk)
+        elif self.soundpad_monitor_enabled and self._mon_stream is not None:
+            sp_chunk = getattr(self.dsp, "last_soundpad_chunk", None)
+            if sp_chunk is not None and len(sp_chunk) == len(processed):
+                mon_chunk = _resample_linear(sp_chunk, src_sr, self.active_mon_sr)
+                self._mon_fifo.push(mon_chunk)
+
+    def _ensure_soundpad_monitor_unlocked(self, sr: int, blocksize: int, out_idx: int | None) -> None:
+        if not self.soundpad_monitor_enabled or self._mon_stream is not None:
+            return
+        index = self._default_monitor_index()
+        if index is None or index == out_idx:
+            return
+        if self._start_monitor(index, sr, blocksize) is not None and self._mon_stream is not None:
+            try:
+                self._mon_stream.close()
+            except Exception:
+                pass
+            self._mon_stream = None
+
     def _finish_stream_start(
         self,
         in_idx: int,
@@ -769,6 +793,8 @@ class AudioRouter:
                 self.monitor_enabled = False
                 self._mon_fifo.clear()
                 message += f" | Monitor off: {error}"
+        elif self.soundpad_monitor_enabled:
+            self._ensure_soundpad_monitor_unlocked(monitor_sr, blocksize, out_idx)
         return True, message
 
     @staticmethod
@@ -850,9 +876,7 @@ class AudioRouter:
                                 mono = indata[:, 0] if indata.ndim > 1 else indata
                                 processed = self.dsp.process(mono)
                                 self._write_output(outdata, processed)
-                                if self.monitor_enabled:
-                                    mon_chunk = _resample_linear(processed, _sr, self.active_mon_sr)
-                                    self._mon_fifo.push(mon_chunk)
+                                self._push_monitor_audio(processed, _sr)
 
                             self._stream = sd.Stream(
                                 device=(in_idx, out_idx),
@@ -916,9 +940,7 @@ class AudioRouter:
                         processed = self.dsp.process(mono)
                         out_chunk = _resample_linear(processed, _in_sr, _out_sr)
                         self._bridge_fifo.push(out_chunk)
-                        if self.monitor_enabled:
-                            mon_chunk = _resample_linear(processed, _in_sr, self.active_mon_sr)
-                            self._mon_fifo.push(mon_chunk)
+                        self._push_monitor_audio(processed, _in_sr)
 
                     def out_cb(outdata, frames, time_info, status):
                         out_buf = self._bridge_fifo.pop(frames)
@@ -1103,11 +1125,19 @@ class AudioRouter:
 
     def set_default_monitor(self, enabled: bool) -> None:
         with self._op_lock:
-            self._stop_monitor_unlocked()
             if not enabled:
+                self.monitor_enabled = False
+                self._mon_fifo.clear()
+                if not self.soundpad_monitor_enabled:
+                    self._stop_monitor_unlocked()
                 return
             if not self.running:
                 raise ValueError("Inicie o áudio antes de ativar a escuta.")
+
+            if self._mon_stream is not None:
+                self._mon_fifo.clear()
+                self.monitor_enabled = True
+                return
 
             index = self._default_monitor_index()
             if index is None:
@@ -1118,6 +1148,18 @@ class AudioRouter:
             if error is not None:
                 raise ValueError(f"Não foi possível ativar a escuta: {error}")
             self.monitor_enabled = True
+
+    def set_soundpad_monitor(self, enabled: bool) -> None:
+        with self._op_lock:
+            self.soundpad_monitor_enabled = bool(enabled)
+            if not self.running:
+                return
+            if self.soundpad_monitor_enabled:
+                self._ensure_soundpad_monitor_unlocked(
+                    self.active_sr, self.active_block, self.last_used_out_idx
+                )
+            elif not self.monitor_enabled:
+                self._stop_monitor_unlocked()
 
     def _stop_monitor_unlocked(self) -> None:
         self.monitor_enabled = False

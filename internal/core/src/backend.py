@@ -15,6 +15,7 @@ from .presets import (
     preset_effect_params,
     save_user_presets,
 )
+from .soundpad import SoundpadLibrary
 
 
 class VoxCraftCore:
@@ -27,6 +28,10 @@ class VoxCraftCore:
         self.user_presets = load_user_presets()
         self.params = self.builtin_presets["Normal"].copy()
         self.engine.update_params(self.params)
+        self.soundpad = SoundpadLibrary()
+        self.engine.load_soundpad_clips(self.soundpad.clips)
+        self.engine.set_soundpad_volume(self.soundpad.volume)
+        self.router.soundpad_monitor_enabled = self.soundpad.monitor_enabled
 
     @staticmethod
     def _device_data(device: AudioDeviceItem) -> dict[str, Any]:
@@ -188,12 +193,60 @@ class VoxCraftCore:
         if method == "stop_audio":
             self.router.stop()
             return {"stopped": True}
+        if method == "soundpad_list":
+            return self.soundpad.list_state()
+        if method == "soundpad_add":
+            item, samples = self.soundpad.add_clip(
+                params.get("name"),
+                params.get("wavBase64"),
+                params.get("shortcut", ""),
+            )
+            self.engine.set_soundpad_clip(item["id"], samples)
+            return {"item": item, "state": self.soundpad.list_state()}
+        if method == "soundpad_rename":
+            item = self.soundpad.rename_clip(params.get("id"), params.get("name"))
+            return {"item": item, "state": self.soundpad.list_state()}
+        if method == "soundpad_set_shortcut":
+            item = self.soundpad.set_shortcut(params.get("id"), params.get("shortcut", ""))
+            return {"item": item, "state": self.soundpad.list_state()}
+        if method == "soundpad_trim":
+            item, samples = self.soundpad.trim_clip(
+                params.get("id"),
+                params.get("startMs"),
+                params.get("endMs"),
+            )
+            self.engine.set_soundpad_clip(item["id"], samples)
+            return {"item": item, "state": self.soundpad.list_state()}
+        if method == "soundpad_delete":
+            removed_id = self.soundpad.delete_clip(params.get("id"))
+            self.engine.remove_soundpad_clip(removed_id)
+            return {"deleted": removed_id, "state": self.soundpad.list_state()}
+        if method == "soundpad_play":
+            sound_id = params.get("id")
+            if not isinstance(sound_id, str) or not self.engine.trigger_soundpad(sound_id):
+                raise ValueError("Efeito sonoro não encontrado.")
+            return {"playing": self.engine.active_soundpad_ids()}
+        if method == "soundpad_stop":
+            sound_id = params.get("id")
+            self.engine.stop_soundpad(sound_id if isinstance(sound_id, str) else None)
+            return {"playing": self.engine.active_soundpad_ids()}
+        if method == "soundpad_get_audio":
+            return self.soundpad.get_audio_payload(params.get("id"))
+        if method == "soundpad_set_settings":
+            updated = self.soundpad.set_settings(
+                volume=params.get("volume"),
+                monitor_enabled=params.get("monitorEnabled"),
+            )
+            self.engine.set_soundpad_volume(updated["volume"])
+            self.router.set_soundpad_monitor(updated["monitorEnabled"])
+            return updated
         if method == "meters":
             return {
                 "running": self.router.running,
                 "inputPeakDb": self.engine.input_peak_db,
                 "outputPeakDb": self.engine.output_peak_db,
                 "waveform": self.engine.last_waveform.tolist(),
+                "soundpadPlaying": self.engine.active_soundpad_ids(),
             }
         if method == "shutdown":
             self.close()

@@ -6,6 +6,7 @@ __pycache__/
 # Dados locais da aplicação
 /user_presets.json
 /voxcraft_config.json
+/soundpad/
 
 # Artefatos de build e empacotamento
 /build/

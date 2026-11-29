@@ -64,6 +64,36 @@ const TEXT = {
         configure_virtual_output: "Configurar microfone virtual",
         virtual_output_setup_failed: "Não foi possível configurar a rota de áudio virtual automaticamente.",
         virtual_microphone_setup_failed: "O microfone virtual CABLE Output não está disponível. O áudio não pode ser iniciado.",
+        tab_soundpad: "Soundpad",
+        soundpad_add: "Enviar áudio",
+        soundpad_stop_all: "Parar tudo",
+        soundpad_search: "Buscar efeito sonoro…",
+        soundpad_volume: "Volume do Soundpad",
+        soundpad_monitor: "Ouvir efeitos",
+        soundpad_set_shortcut: "Definir tecla",
+        soundpad_clear_shortcut: "Remover atalho",
+        soundpad_play: "Reproduzir",
+        soundpad_stop: "Parar",
+        soundpad_rename: "Renomear",
+        soundpad_rename_prompt: "Novo nome para este efeito sonoro:",
+        soundpad_trim: "Cortar",
+        soundpad_delete: "Excluir",
+        soundpad_delete_confirm: "Excluir o efeito sonoro “{name}”?",
+        soundpad_empty_title: "Sua biblioteca de Soundpad está vazia",
+        soundpad_empty_hint: "Envie arquivos MP3, WAV, OGG, FLAC ou M4A, ou arraste-os aqui. Configure uma tecla ou combinação como Alt+1 ou Ctrl+2 para reproduzir.",
+        soundpad_no_results: "Nenhum efeito corresponde à busca.",
+        soundpad_trim_title: "Cortar efeito sonoro",
+        soundpad_trim_selection: "Seleção",
+        soundpad_trim_start: "Início",
+        soundpad_trim_end: "Fim",
+        soundpad_preview: "Prévia",
+        soundpad_preview_stop: "Parar prévia",
+        soundpad_trim_save: "Aplicar corte",
+        soundpad_decode_error: "Não foi possível decodificar o arquivo “{name}”.",
+        soundpad_too_long: "“{name}” excede o limite de 3 minutos.",
+        soundpad_hotkey_conflict: "Este atalho já está em uso em Voz Original.",
+        soundpad_shortcut_unavailable: "Atalhos sem suporte global funcionam com a janela focada.",
+        soundpad_uploading: "Processando áudio…",
     },
     en: {
         cancel: "Cancel", notice: "Notice",
@@ -123,6 +153,36 @@ const TEXT = {
         configure_virtual_output: "Configure virtual microphone",
         virtual_output_setup_failed: "Could not configure the virtual audio route automatically.",
         virtual_microphone_setup_failed: "The CABLE Output virtual microphone is unavailable. Audio cannot start.",
+        tab_soundpad: "Soundpad",
+        soundpad_add: "Add audio",
+        soundpad_stop_all: "Stop all",
+        soundpad_search: "Search sound effect…",
+        soundpad_volume: "Soundpad Volume",
+        soundpad_monitor: "Hear effects",
+        soundpad_set_shortcut: "Set shortcut",
+        soundpad_clear_shortcut: "Clear shortcut",
+        soundpad_play: "Play",
+        soundpad_stop: "Stop",
+        soundpad_rename: "Rename",
+        soundpad_rename_prompt: "New name for this sound effect:",
+        soundpad_trim: "Trim",
+        soundpad_delete: "Delete",
+        soundpad_delete_confirm: "Delete sound effect “{name}”?",
+        soundpad_empty_title: "Your Soundpad library is empty",
+        soundpad_empty_hint: "Upload MP3, WAV, OGG, FLAC, or M4A files, or drag them here. Assign any single key or combo like Alt+1 or Ctrl+2 to trigger playback.",
+        soundpad_no_results: "No sound effects match your search.",
+        soundpad_trim_title: "Trim sound effect",
+        soundpad_trim_selection: "Selection",
+        soundpad_trim_start: "Start",
+        soundpad_trim_end: "End",
+        soundpad_preview: "Preview",
+        soundpad_preview_stop: "Stop preview",
+        soundpad_trim_save: "Apply trim",
+        soundpad_decode_error: "Could not decode “{name}”.",
+        soundpad_too_long: "“{name}” exceeds the 3-minute limit.",
+        soundpad_hotkey_conflict: "This shortcut is already used by Original Voice.",
+        soundpad_shortcut_unavailable: "Shortcuts without global support work while the window is focused.",
+        soundpad_uploading: "Processing audio…",
     },
     es: {
         cancel: "Cancelar", notice: "Aviso",
@@ -182,6 +242,36 @@ const TEXT = {
         configure_virtual_output: "Configurar micrófono virtual",
         virtual_output_setup_failed: "No se pudo configurar automáticamente la ruta de audio virtual.",
         virtual_microphone_setup_failed: "El micrófono virtual CABLE Output no está disponible. No se puede iniciar el audio.",
+        tab_soundpad: "Soundpad",
+        soundpad_add: "Subir audio",
+        soundpad_stop_all: "Detener todo",
+        soundpad_search: "Buscar efecto de sonido…",
+        soundpad_volume: "Volumen del Soundpad",
+        soundpad_monitor: "Escuchar efectos",
+        soundpad_set_shortcut: "Asignar tecla",
+        soundpad_clear_shortcut: "Quitar atajo",
+        soundpad_play: "Reproducir",
+        soundpad_stop: "Detener",
+        soundpad_rename: "Renombrar",
+        soundpad_rename_prompt: "Nuevo nombre para este efecto de sonido:",
+        soundpad_trim: "Recortar",
+        soundpad_delete: "Eliminar",
+        soundpad_delete_confirm: "¿Eliminar el efecto de sonido “{name}”?",
+        soundpad_empty_title: "Tu biblioteca de Soundpad está vacía",
+        soundpad_empty_hint: "Sube archivos MP3, WAV, OGG, FLAC o M4A, o arrástralos aquí. Configura una tecla o combinación como Alt+1 o Ctrl+2 para reproducir.",
+        soundpad_no_results: "Ningún efecto coincide con la búsqueda.",
+        soundpad_trim_title: "Recortar efecto de sonido",
+        soundpad_trim_selection: "Selección",
+        soundpad_trim_start: "Inicio",
+        soundpad_trim_end: "Fin",
+        soundpad_preview: "Vista previa",
+        soundpad_preview_stop: "Detener vista previa",
+        soundpad_trim_save: "Aplicar recorte",
+        soundpad_decode_error: "No se pudo decodificar “{name}”.",
+        soundpad_too_long: "“{name}” supera el límite de 3 minutos.",
+        soundpad_hotkey_conflict: "Este atajo ya está en uso en Voz Original.",
+        soundpad_shortcut_unavailable: "Los atajos sin soporte global funcionan con la ventana enfocada.",
+        soundpad_uploading: "Procesando audio…",
     },
 };
 
@@ -344,6 +434,7 @@ const TAB_DEFS = [
     { id: "tab_fx", groups: "fx" },
     { id: "tab_space", groups: "space" },
     { id: "tab_mixer", special: "mixer" },
+    { id: "tab_soundpad", special: "soundpad" },
 ];
 
 const MIXER_MODULES = [
@@ -395,6 +486,7 @@ let holdBaseBypass = null;
 let hotkeyReleaseTimer = null;
 let registeredHotkey = null;
 let listenForGlobalHotkey = null;
+let listenForSoundpadHotkey = null;
 let waylandHotkeys = null;
 let hotkeyGlobalError = "";
 let portalHotkeyDescription = "";
@@ -403,6 +495,26 @@ let playHotkeyFeedback = () => {};
 let autostartSupported = false;
 let autostartBusy = false;
 let showMessage;
+let openModalDialog = null;
+let closeModalDialog = null;
+
+const SOUNDPAD_SAMPLE_RATE = 48000;
+const SOUNDPAD_MIN_TRIM_MS = 50;
+let soundpadItems = [];
+let soundpadVolume = 1.0;
+let soundpadMonitorEnabled = true;
+let soundpadPlayingIds = new Set();
+let soundpadSearchQuery = "";
+let captureSoundpadId = null;
+let captureSoundpadButton = null;
+let soundpadLocalOnlyIds = new Set();
+let soundpadPortalDescriptions = {};
+let soundpadRegisteredKeySig = "";
+let soundpadSettingsTimer = null;
+let soundpadBusyCount = 0;
+let soundpadAudioCtx = null;
+let soundpadLocalSource = null;
+let trimState = null;
 
 function normalizeHotkeyKey(key) {
     const value = String(key).trim();
@@ -446,9 +558,10 @@ function normalizeHotkeyKey(key) {
     return aliases[value] || value;
 }
 
-function normalizeHotkey(shortcut) {
-    const raw = String(shortcut ?? "F9");
-    const original = raw === " " ? "Space" : raw.trim() || "F9";
+function normalizeOptionalHotkey(shortcut) {
+    const raw = String(shortcut ?? "");
+    const original = raw === " " ? "Space" : raw.trim();
+    if (!original) return "";
     const tokens = original === "+"
         ? ["SHIFT", "Equal"]
         : original.split("+").map((token) => token.trim()).filter(Boolean);
@@ -468,15 +581,21 @@ function normalizeHotkey(shortcut) {
         } else if (key === null) {
             key = normalizeHotkeyKey(token);
         } else {
-            return "F9";
+            return "";
         }
     }
-    if (!key) return "F9";
+    if (!key) return "";
     return [...HOTKEY_MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier)), key].join("+");
 }
 
+function normalizeHotkey(shortcut) {
+    return normalizeOptionalHotkey(shortcut) || "F9";
+}
+
 function hotkeyParts(shortcut) {
-    const tokens = normalizeHotkey(shortcut).split("+");
+    const normalized = normalizeOptionalHotkey(shortcut);
+    if (!normalized) return { key: "", modifiers: new Set() };
+    const tokens = normalized.split("+");
     return {
         key: tokens.at(-1),
         modifiers: new Set(tokens.slice(0, -1)),
@@ -623,6 +742,8 @@ function applyLanguage(nextLanguage) {
     const echoLingerDelay = document.querySelector("#echo-linger-delay");
     if (echoLingerDelay) echoLingerDelay.setAttribute("aria-label", t("ptt_release_delay"));
     renderGlobalHotkeyStatus();
+    renderSoundpadView();
+    drawSoundpadTrimCanvas();
     document.querySelectorAll('input[type="range"][data-param]').forEach(updateSliderValue);
     updateGateRangeDescription(document.querySelector("#gate-threshold-range"));
 }
@@ -631,9 +752,11 @@ function readThemeCanvasColors() {
     const styles = getComputedStyle(document.documentElement);
     themeCanvasColors = {
         accent: styles.getPropertyValue("--accent").trim(),
+        live: styles.getPropertyValue("--live").trim(),
         grid: styles.getPropertyValue("--grid-line").trim(),
         zero: styles.getPropertyValue("--grid-zero").trim(),
         subtle: styles.getPropertyValue("--text-subtle").trim(),
+        panel: styles.getPropertyValue("--canvas-bg").trim(),
     };
     return themeCanvasColors;
 }
@@ -647,6 +770,8 @@ function applyTheme(nextTheme) {
     waveformDirty = true;
     drawEqCurve();
     drawWaveform(lastWaveformSamples);
+    drawSoundpadMiniWaves();
+    drawSoundpadTrimCanvas();
 }
 
 function setAudioStatus(message, running = audioRunning, error = false) {
@@ -1013,6 +1138,1015 @@ function renderMixerTab(panel) {
     panel.append(title, grid, reset);
 }
 
+function createSvgIcon(paths, size = 14) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.9");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    paths.forEach((d) => {
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        svg.append(path);
+    });
+    return svg;
+}
+
+function formatDurationMs(durationMs) {
+    const seconds = Math.max(0, Number(durationMs) || 0) / 1000;
+    if (seconds >= 60) {
+        const mins = Math.floor(seconds / 60);
+        const rem = (seconds % 60).toFixed(1).padStart(4, "0");
+        return `${mins}:${rem}`;
+    }
+    return `${seconds.toFixed(2)} s`;
+}
+
+function drawSoundpadMiniWaveCanvas(canvas, peaks, playing) {
+    if (!canvas || canvas.clientWidth < 2) return;
+    const { context, width, height } = prepareCanvas(canvas);
+    const colors = themeCanvasColors || readThemeCanvasColors();
+    context.clearRect(0, 0, width, height);
+    const bars = Array.isArray(peaks) && peaks.length ? peaks : [0.08];
+    const step = width / bars.length;
+    const barW = Math.max(1, step * 0.62);
+    const midY = height / 2;
+    context.fillStyle = playing ? colors.live : colors.accent;
+    for (let i = 0; i < bars.length; i += 1) {
+        const amp = Math.max(0.06, Math.min(1, Number(bars[i]) || 0));
+        const barH = Math.max(2, amp * (height - 6));
+        const x = i * step + (step - barW) / 2;
+        context.fillRect(x, midY - barH / 2, barW, barH);
+    }
+}
+
+function drawSoundpadMiniWaves() {
+    document.querySelectorAll(".soundpad-mini-wave").forEach((canvas) => {
+        const item = soundpadItems.find((entry) => entry.id === canvas.dataset.soundId);
+        if (!item) return;
+        drawSoundpadMiniWaveCanvas(canvas, item.peaks, soundpadPlayingIds.has(item.id));
+    });
+}
+
+function getSoundpadAudioContext() {
+    if (!soundpadAudioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) soundpadAudioCtx = new Ctx();
+    }
+    if (soundpadAudioCtx && soundpadAudioCtx.state === "suspended") {
+        void soundpadAudioCtx.resume().catch(() => {});
+    }
+    return soundpadAudioCtx;
+}
+
+function stopLocalSoundpadPreview() {
+    if (soundpadLocalSource) {
+        try {
+            soundpadLocalSource.stop();
+        } catch {
+            // Already stopped.
+        }
+        soundpadLocalSource.disconnect();
+        soundpadLocalSource = null;
+    }
+}
+
+function decodeBase64ToArrayBuffer(base64Text) {
+    const binary = window.atob(base64Text);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer;
+}
+
+function encodeFloat32ToMonoWavBase64(samples, sampleRate = SOUNDPAD_SAMPLE_RATE) {
+    const length = samples.length;
+    const buffer = new ArrayBuffer(44 + length * 2);
+    const view = new DataView(buffer);
+    const writeString = (offset, str) => {
+        for (let i = 0; i < str.length; i += 1) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + length * 2, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, "data");
+    view.setUint32(40, length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < length; i += 1) {
+        const clamped = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, Math.round(clamped * 32767), true);
+        offset += 2;
+    }
+    const bytes = new Uint8Array(buffer);
+    const chunks = [];
+    for (let i = 0; i < bytes.length; i += 8192) {
+        chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+    }
+    return window.btoa(chunks.join(""));
+}
+
+function linearResampleFloat32(samples, srcRate, dstRate) {
+    if (srcRate === dstRate || samples.length === 0) return samples;
+    const outLength = Math.max(1, Math.round(samples.length * (dstRate / srcRate)));
+    const output = new Float32Array(outLength);
+    const scale = (samples.length - 1) / Math.max(1, outLength - 1);
+    for (let i = 0; i < outLength; i += 1) {
+        const pos = i * scale;
+        const idx = Math.floor(pos);
+        const frac = pos - idx;
+        const a = samples[idx];
+        const b = samples[Math.min(samples.length - 1, idx + 1)];
+        output[i] = a + (b - a) * frac;
+    }
+    return output;
+}
+
+async function encodeFileToMonoWavBase64(file) {
+    const rawBuffer = await file.arrayBuffer();
+    if (!rawBuffer.byteLength) {
+        throw new Error(t("soundpad_decode_error").replace("{name}", () => file.name));
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error("Web Audio indisponível");
+    const decodeCtx = new Ctx();
+    let decoded;
+    try {
+        decoded = await decodeCtx.decodeAudioData(rawBuffer.slice(0));
+    } catch {
+        throw new Error(t("soundpad_decode_error").replace("{name}", () => file.name));
+    } finally {
+        await decodeCtx.close().catch(() => {});
+    }
+
+    if (decoded.duration > 180) {
+        throw new Error(t("soundpad_too_long").replace("{name}", () => file.name));
+    }
+
+    const mono = new Float32Array(decoded.length);
+    const chCount = decoded.numberOfChannels;
+    for (let c = 0; c < chCount; c += 1) {
+        const ch = decoded.getChannelData(c);
+        for (let i = 0; i < mono.length; i += 1) {
+            mono[i] += ch[i] / chCount;
+        }
+    }
+
+    let finalSamples = mono;
+    if (decoded.sampleRate !== SOUNDPAD_SAMPLE_RATE) {
+        const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (OfflineCtx) {
+            try {
+                const targetLen = Math.max(1, Math.round(decoded.duration * SOUNDPAD_SAMPLE_RATE));
+                const offline = new OfflineCtx(1, targetLen, SOUNDPAD_SAMPLE_RATE);
+                const srcBuffer = offline.createBuffer(1, mono.length, decoded.sampleRate);
+                srcBuffer.copyToChannel(mono, 0);
+                const src = offline.createBufferSource();
+                src.buffer = srcBuffer;
+                src.connect(offline.destination);
+                src.start(0);
+                const rendered = await offline.startRendering();
+                finalSamples = rendered.getChannelData(0);
+            } catch {
+                finalSamples = linearResampleFloat32(mono, decoded.sampleRate, SOUNDPAD_SAMPLE_RATE);
+            }
+        } else {
+            finalSamples = linearResampleFloat32(mono, decoded.sampleRate, SOUNDPAD_SAMPLE_RATE);
+        }
+    }
+    return encodeFloat32ToMonoWavBase64(finalSamples, SOUNDPAD_SAMPLE_RATE);
+}
+
+async function playLocalSoundpadClip(soundId) {
+    try {
+        const payload = await coreRequest("soundpad_get_audio", { id: soundId });
+        const ctx = getSoundpadAudioContext();
+        if (!ctx) return;
+        const audioBuffer = await ctx.decodeAudioData(decodeBase64ToArrayBuffer(payload.wavBase64));
+        stopLocalSoundpadPreview();
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        const gain = ctx.createGain();
+        gain.gain.value = Math.max(0, Math.min(1.5, soundpadVolume));
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        soundpadLocalSource = source;
+        soundpadPlayingIds.add(soundId);
+        updateSoundpadPlayingUI();
+        source.onended = () => {
+            if (soundpadLocalSource === source) {
+                soundpadLocalSource = null;
+                soundpadPlayingIds.delete(soundId);
+                updateSoundpadPlayingUI();
+            }
+        };
+        source.start(0);
+    } catch (error) {
+        setAudioStatus(String(error), audioRunning, true);
+    }
+}
+
+async function triggerSoundpadClip(soundId, { stopIfPlaying = false } = {}) {
+    if (!coreConnected) return;
+    if (stopIfPlaying && soundpadPlayingIds.has(soundId)) {
+        stopLocalSoundpadPreview();
+        try {
+            const res = await coreRequest("soundpad_stop", { id: soundId });
+            soundpadPlayingIds = new Set(Array.isArray(res.playing) ? res.playing : []);
+            updateSoundpadPlayingUI();
+        } catch (error) {
+            setAudioStatus(String(error), audioRunning, true);
+        }
+        return;
+    }
+    try {
+        const res = await coreRequest("soundpad_play", { id: soundId });
+        soundpadPlayingIds = new Set(Array.isArray(res.playing) ? res.playing : [soundId]);
+        updateSoundpadPlayingUI();
+        if (!audioRunning && soundpadMonitorEnabled) {
+            void playLocalSoundpadClip(soundId);
+        }
+    } catch (error) {
+        setAudioStatus(String(error), audioRunning, true);
+    }
+}
+
+async function stopAllSoundpadClips() {
+    stopLocalSoundpadPreview();
+    if (!coreConnected) {
+        soundpadPlayingIds.clear();
+        updateSoundpadPlayingUI();
+        return;
+    }
+    try {
+        const res = await coreRequest("soundpad_stop", {});
+        soundpadPlayingIds = new Set(Array.isArray(res.playing) ? res.playing : []);
+        updateSoundpadPlayingUI();
+    } catch (error) {
+        setAudioStatus(String(error), audioRunning, true);
+    }
+}
+
+function finishSoundpadCapture() {
+    if (captureSoundpadId === null) return;
+    captureSoundpadId = null;
+    captureSoundpadButton = null;
+    renderSoundpadView();
+    void configureGlobalHotkey();
+}
+
+function updateSoundpadPlayingUI() {
+    document.querySelectorAll(".soundpad-card").forEach((card) => {
+        const id = card.dataset.soundId;
+        const playing = soundpadPlayingIds.has(id);
+        card.classList.toggle("is-playing", playing);
+        const btn = card.querySelector(".soundpad-play-btn");
+        if (btn) {
+            const label = t(playing ? "soundpad_stop" : "soundpad_play");
+            btn.setAttribute("aria-label", label);
+            btn.title = label;
+            btn.replaceChildren(createSvgIcon(
+                playing ? ["M7 7h10v10H7z"] : ["M8 5v14l11-7z"],
+                14,
+            ));
+        }
+        const wave = card.querySelector(".soundpad-mini-wave");
+        const item = soundpadItems.find((entry) => entry.id === id);
+        if (wave && item) drawSoundpadMiniWaveCanvas(wave, item.peaks, playing);
+    });
+    const stopAll = document.querySelector("#soundpad-stop-all");
+    if (stopAll) stopAll.disabled = soundpadPlayingIds.size === 0;
+}
+
+function applySoundpadState(state) {
+    if (!state || typeof state !== "object") return;
+    soundpadItems = Array.isArray(state.items) ? state.items : [];
+    if (typeof state.volume === "number" && Number.isFinite(state.volume)) {
+        soundpadVolume = Math.max(0, Math.min(1.5, state.volume));
+    }
+    if (typeof state.monitorEnabled === "boolean") {
+        soundpadMonitorEnabled = state.monitorEnabled;
+    }
+    renderSoundpadView();
+    void configureGlobalHotkey();
+}
+
+async function uploadSoundpadFiles(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length || !coreConnected) return;
+    soundpadBusyCount += 1;
+    renderSoundpadView();
+    try {
+        for (const file of files) {
+            const wavBase64 = await encodeFileToMonoWavBase64(file);
+            const cleanName = (file.name || "Efeito").replace(/\.[^.]+$/, "").trim() || "Efeito";
+            const res = await coreRequest("soundpad_add", {
+                name: cleanName,
+                wavBase64,
+                shortcut: "",
+            });
+            if (res?.state) applySoundpadState(res.state);
+        }
+    } catch (error) {
+        await showMessage({ title: t("notice"), message: String(error?.message || error) });
+    } finally {
+        soundpadBusyCount = Math.max(0, soundpadBusyCount - 1);
+        renderSoundpadView();
+    }
+}
+
+async function renameSoundpadClip(item) {
+    const nextName = await showMessage({
+        type: "input",
+        title: t("soundpad_rename"),
+        message: t("soundpad_rename_prompt"),
+        acceptLabel: t("save"),
+        initialValue: item.name,
+    });
+    if (!nextName) return;
+    try {
+        const res = await coreRequest("soundpad_rename", { id: item.id, name: nextName });
+        if (res?.state) applySoundpadState(res.state);
+    } catch (error) {
+        await showMessage({ title: t("notice"), message: String(error) });
+    }
+}
+
+async function deleteSoundpadClip(item) {
+    if (!(await showMessage({
+        type: "confirm",
+        title: t("soundpad_delete"),
+        message: t("soundpad_delete_confirm").replace("{name}", () => item.name),
+        acceptLabel: t("delete"),
+        danger: true,
+    }))) return;
+    try {
+        const res = await coreRequest("soundpad_delete", { id: item.id });
+        soundpadPlayingIds.delete(item.id);
+        if (res?.state) applySoundpadState(res.state);
+    } catch (error) {
+        await showMessage({ title: t("notice"), message: String(error) });
+    }
+}
+
+function stopSoundpadTrimPreview() {
+    if (!trimState) return;
+    if (trimState.rafId !== null) {
+        window.cancelAnimationFrame(trimState.rafId);
+        trimState.rafId = null;
+    }
+    if (trimState.source) {
+        try {
+            trimState.source.stop();
+        } catch {
+            // Already stopped.
+        }
+        trimState.source.disconnect();
+        trimState.source = null;
+    }
+    trimState.playing = false;
+    trimState.playheadMs = null;
+    const previewBtn = document.querySelector("#soundpad-trim-preview");
+    if (previewBtn) previewBtn.textContent = t("soundpad_preview");
+    drawSoundpadTrimCanvas();
+}
+
+function drawSoundpadTrimCanvas() {
+    const canvas = document.querySelector("#soundpad-trim-canvas");
+    if (!canvas || !trimState || canvas.clientWidth < 2) return;
+    const { context, width, height } = prepareCanvas(canvas);
+    const colors = themeCanvasColors || readThemeCanvasColors();
+    context.clearRect(0, 0, width, height);
+
+    const duration = Math.max(1, trimState.durationMs);
+    const startX = (trimState.startMs / duration) * width;
+    const endX = (trimState.endMs / duration) * width;
+
+    const peaks = trimState.peaks || [];
+    const midY = height / 2;
+    if (peaks.length) {
+        const step = width / peaks.length;
+        const barW = Math.max(1.5, step * 0.65);
+        for (let i = 0; i < peaks.length; i += 1) {
+            const cx = i * step + step / 2;
+            const inSel = cx >= startX && cx <= endX;
+            const amp = Math.max(0.05, Math.min(1, Number(peaks[i]) || 0));
+            const barH = Math.max(2, amp * (height - 18));
+            context.fillStyle = inSel ? colors.accent : colors.grid;
+            context.fillRect(cx - barW / 2, midY - barH / 2, barW, barH);
+        }
+    }
+
+    context.fillStyle = "rgb(2 6 12 / 48%)";
+    if (startX > 0) context.fillRect(0, 0, startX, height);
+    if (endX < width) context.fillRect(endX, 0, width - endX, height);
+
+    [startX, endX].forEach((handleX) => {
+        const clampedX = Math.max(1.5, Math.min(width - 1.5, handleX));
+        context.strokeStyle = colors.live;
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(clampedX, 0);
+        context.lineTo(clampedX, height);
+        context.stroke();
+    });
+
+    if (trimState.playing && trimState.playheadMs !== null) {
+        const playX = Math.max(0, Math.min(width, (trimState.playheadMs / duration) * width));
+        context.strokeStyle = colors.accent;
+        context.lineWidth = 1.5;
+        context.beginPath();
+        context.moveTo(playX, 0);
+        context.lineTo(playX, height);
+        context.stroke();
+    }
+}
+
+function syncSoundpadTrimControls() {
+    if (!trimState) return;
+    const startInput = document.querySelector("#soundpad-trim-start");
+    const endInput = document.querySelector("#soundpad-trim-end");
+    const startOut = document.querySelector("#soundpad-trim-start-value");
+    const endOut = document.querySelector("#soundpad-trim-end-value");
+    const durOut = document.querySelector("#soundpad-trim-duration");
+    if (startInput) startInput.value = String(Math.round(trimState.startMs));
+    if (endInput) endInput.value = String(Math.round(trimState.endMs));
+    if (startOut) startOut.textContent = formatDurationMs(trimState.startMs);
+    if (endOut) endOut.textContent = formatDurationMs(trimState.endMs);
+    if (durOut) durOut.textContent = formatDurationMs(Math.max(0, trimState.endMs - trimState.startMs));
+    drawSoundpadTrimCanvas();
+}
+
+async function openSoundpadTrimDialog(item) {
+    if (!coreConnected || !openModalDialog) return;
+    try {
+        const payload = await coreRequest("soundpad_get_audio", { id: item.id });
+        const ctx = getSoundpadAudioContext();
+        const audioBuffer = ctx ? await ctx.decodeAudioData(decodeBase64ToArrayBuffer(payload.wavBase64)) : null;
+        const durationMs = Math.max(SOUNDPAD_MIN_TRIM_MS, Number(payload.durationMs) || item.durationMs || 50);
+
+        const steps = 192;
+        let finePeaks = payload.peaks || item.peaks || [];
+        if (audioBuffer) {
+            const chan = audioBuffer.getChannelData(0);
+            finePeaks = [];
+            for (let i = 0; i < steps; i += 1) {
+                const s = Math.floor((i * chan.length) / steps);
+                const e = Math.max(s + 1, Math.floor(((i + 1) * chan.length) / steps));
+                let max = 0;
+                for (let j = s; j < e; j += 1) {
+                    const a = Math.abs(chan[j]);
+                    if (a > max) max = a;
+                }
+                finePeaks.push(max);
+            }
+        }
+
+        trimState = {
+            id: item.id,
+            name: payload.name || item.name,
+            durationMs,
+            startMs: 0,
+            endMs: durationMs,
+            peaks: finePeaks,
+            audioBuffer,
+            source: null,
+            playing: false,
+            playheadMs: null,
+            rafId: null,
+            dragTarget: null,
+        };
+
+        document.querySelector("#soundpad-trim-name").textContent = trimState.name;
+        const startInput = document.querySelector("#soundpad-trim-start");
+        const endInput = document.querySelector("#soundpad-trim-end");
+        startInput.min = "0";
+        startInput.max = String(Math.max(0, durationMs - SOUNDPAD_MIN_TRIM_MS));
+        startInput.step = "10";
+        endInput.min = String(Math.min(durationMs, SOUNDPAD_MIN_TRIM_MS));
+        endInput.max = String(durationMs);
+        endInput.step = "10";
+        document.querySelector("#soundpad-trim-preview").textContent = t("soundpad_preview");
+
+        openModalDialog(document.querySelector("#soundpad-trim-dialog"));
+        window.requestAnimationFrame(() => syncSoundpadTrimControls());
+    } catch (error) {
+        await showMessage({ title: t("notice"), message: String(error) });
+    }
+}
+
+function setupSoundpadTrimDialog() {
+    const dialog = document.querySelector("#soundpad-trim-dialog");
+    const canvas = document.querySelector("#soundpad-trim-canvas");
+    const startInput = document.querySelector("#soundpad-trim-start");
+    const endInput = document.querySelector("#soundpad-trim-end");
+    const previewBtn = document.querySelector("#soundpad-trim-preview");
+    const applyBtn = document.querySelector("#soundpad-trim-apply");
+    if (!dialog || !canvas) return;
+
+    dialog.addEventListener("close", () => {
+        stopSoundpadTrimPreview();
+        trimState = null;
+    });
+
+    startInput.addEventListener("input", () => {
+        if (!trimState) return;
+        stopSoundpadTrimPreview();
+        const next = Math.min(Number(startInput.value), trimState.endMs - SOUNDPAD_MIN_TRIM_MS);
+        trimState.startMs = Math.max(0, next);
+        syncSoundpadTrimControls();
+    });
+
+    endInput.addEventListener("input", () => {
+        if (!trimState) return;
+        stopSoundpadTrimPreview();
+        const next = Math.max(Number(endInput.value), trimState.startMs + SOUNDPAD_MIN_TRIM_MS);
+        trimState.endMs = Math.min(trimState.durationMs, next);
+        syncSoundpadTrimControls();
+    });
+
+    const updateFromPointer = (clientX) => {
+        if (!trimState || !trimState.dragTarget) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const ms = Math.round((ratio * trimState.durationMs) / 10) * 10;
+        if (trimState.dragTarget === "start") {
+            trimState.startMs = Math.max(0, Math.min(trimState.endMs - SOUNDPAD_MIN_TRIM_MS, ms));
+        } else {
+            trimState.endMs = Math.min(trimState.durationMs, Math.max(trimState.startMs + SOUNDPAD_MIN_TRIM_MS, ms));
+        }
+        syncSoundpadTrimControls();
+    };
+
+    canvas.addEventListener("pointerdown", (event) => {
+        if (!trimState) return;
+        stopSoundpadTrimPreview();
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+        const clickMs = ratio * trimState.durationMs;
+        trimState.dragTarget =
+            Math.abs(clickMs - trimState.startMs) <= Math.abs(clickMs - trimState.endMs)
+                ? "start"
+                : "end";
+        canvas.setPointerCapture(event.pointerId);
+        updateFromPointer(event.clientX);
+    });
+    canvas.addEventListener("pointermove", (event) => {
+        if (!trimState?.dragTarget) return;
+        updateFromPointer(event.clientX);
+    });
+    const endDrag = () => {
+        if (trimState) trimState.dragTarget = null;
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+
+    previewBtn.addEventListener("click", () => {
+        if (!trimState) return;
+        if (trimState.playing) {
+            stopSoundpadTrimPreview();
+            return;
+        }
+        const ctx = getSoundpadAudioContext();
+        if (!ctx || !trimState.audioBuffer) return;
+        const startSec = trimState.startMs / 1000;
+        const durSec = Math.max(0.05, (trimState.endMs - trimState.startMs) / 1000);
+        const source = ctx.createBufferSource();
+        source.buffer = trimState.audioBuffer;
+        const gain = ctx.createGain();
+        gain.gain.value = Math.max(0, Math.min(1.5, soundpadVolume));
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        const startedAt = ctx.currentTime;
+        trimState.source = source;
+        trimState.playing = true;
+        trimState.playheadMs = trimState.startMs;
+        previewBtn.textContent = t("soundpad_preview_stop");
+
+        const tick = () => {
+            if (!trimState || !trimState.playing) return;
+            const elapsedMs = (ctx.currentTime - startedAt) * 1000;
+            trimState.playheadMs = Math.min(trimState.endMs, trimState.startMs + elapsedMs);
+            drawSoundpadTrimCanvas();
+            trimState.rafId = window.requestAnimationFrame(tick);
+        };
+        source.onended = () => {
+            if (trimState?.source === source) stopSoundpadTrimPreview();
+        };
+        source.start(0, startSec, durSec);
+        trimState.rafId = window.requestAnimationFrame(tick);
+    });
+
+    applyBtn.addEventListener("click", async () => {
+        if (!trimState) return;
+        stopSoundpadTrimPreview();
+        const { id, startMs, endMs } = trimState;
+        applyBtn.disabled = true;
+        try {
+            const res = await coreRequest("soundpad_trim", { id, startMs, endMs });
+            if (res?.state) applySoundpadState(res.state);
+            closeModalDialog?.(dialog);
+        } catch (error) {
+            await showMessage({ title: t("notice"), message: String(error) });
+        } finally {
+            applyBtn.disabled = false;
+        }
+    });
+}
+
+function renderSoundpadView() {
+    const panel = document.querySelector("#tab_soundpad");
+    if (!panel) return;
+
+    const existingList = panel.querySelector("#soundpad-list");
+    if (!existingList) return;
+
+    const searchInput = panel.querySelector("#soundpad-search");
+    if (searchInput) {
+        searchInput.placeholder = t("soundpad_search");
+        searchInput.setAttribute("aria-label", t("soundpad_search"));
+        if (searchInput.value !== soundpadSearchQuery) {
+            searchInput.value = soundpadSearchQuery;
+        }
+    }
+
+    const volumeInput = panel.querySelector("#soundpad-volume");
+    const volumeValue = panel.querySelector("#soundpad-volume-value");
+    if (volumeInput) volumeInput.value = String(Math.round(soundpadVolume * 100));
+    if (volumeValue) volumeValue.textContent = `${Math.round(soundpadVolume * 100)} %`;
+
+    const monitorInput = panel.querySelector("#soundpad-monitor");
+    if (monitorInput) monitorInput.checked = soundpadMonitorEnabled;
+
+    const uploadBtn = panel.querySelector("#soundpad-upload-btn");
+    if (uploadBtn) {
+        uploadBtn.disabled = !coreConnected || soundpadBusyCount > 0;
+        const label = uploadBtn.querySelector("span");
+        if (label) label.textContent = soundpadBusyCount > 0 ? t("soundpad_uploading") : t("soundpad_add");
+    }
+
+    const stopAllBtn = panel.querySelector("#soundpad-stop-all");
+    if (stopAllBtn) stopAllBtn.disabled = soundpadPlayingIds.size === 0;
+
+    const shortcutWarn = panel.querySelector("#soundpad-shortcut-warn");
+    if (shortcutWarn) {
+        const hasLocalOnly = soundpadItems.some(
+            (item) => item.shortcut && soundpadLocalOnlyIds.has(item.id),
+        );
+        shortcutWarn.textContent = hasLocalOnly ? t("soundpad_shortcut_unavailable") : "";
+        shortcutWarn.hidden = !hasLocalOnly;
+    }
+
+    const query = soundpadSearchQuery.trim().toLowerCase();
+    const visibleItems = query
+        ? soundpadItems.filter((item) => item.name.toLowerCase().includes(query))
+        : soundpadItems;
+
+    existingList.replaceChildren();
+    if (soundpadItems.length === 0) {
+        const empty = document.createElement("section");
+        empty.className = "card soundpad-empty";
+        const heading = document.createElement("h3");
+        heading.className = "soundpad-empty-title";
+        heading.textContent = t("soundpad_empty_title");
+        const hint = document.createElement("p");
+        hint.className = "soundpad-empty-hint";
+        hint.textContent = t("soundpad_empty_hint");
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "button button-primary soundpad-upload-btn";
+        addBtn.textContent = t("soundpad_add");
+        addBtn.disabled = !coreConnected || soundpadBusyCount > 0;
+        addBtn.addEventListener("click", () => panel.querySelector("#soundpad-file-input")?.click());
+        empty.append(heading, hint, addBtn);
+        existingList.append(empty);
+        return;
+    }
+
+    if (visibleItems.length === 0) {
+        const empty = document.createElement("section");
+        empty.className = "card soundpad-empty";
+        const hint = document.createElement("p");
+        hint.className = "soundpad-empty-hint";
+        hint.textContent = t("soundpad_no_results");
+        empty.append(hint);
+        existingList.append(empty);
+        return;
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "soundpad-grid";
+    captureSoundpadButton = null;
+
+    visibleItems.forEach((item) => {
+        const card = document.createElement("article");
+        const isPlaying = soundpadPlayingIds.has(item.id);
+        card.className = `card soundpad-card${isPlaying ? " is-playing" : ""}`;
+        card.dataset.soundId = item.id;
+
+        const top = document.createElement("div");
+        top.className = "soundpad-card-top";
+
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.className = "button soundpad-play-btn";
+        const playLabel = t(isPlaying ? "soundpad_stop" : "soundpad_play");
+        playBtn.setAttribute("aria-label", playLabel);
+        playBtn.title = playLabel;
+        playBtn.append(createSvgIcon(
+            isPlaying ? ["M7 7h10v10H7z"] : ["M8 5v14l11-7z"],
+            14,
+        ));
+        playBtn.addEventListener("click", () => {
+            void triggerSoundpadClip(item.id, { stopIfPlaying: true });
+        });
+
+        const titleWrap = document.createElement("div");
+        titleWrap.className = "soundpad-title-wrap";
+        const nameEl = document.createElement("span");
+        nameEl.className = "soundpad-name";
+        nameEl.textContent = item.name;
+        nameEl.title = item.name;
+        const durationEl = document.createElement("span");
+        durationEl.className = "soundpad-duration";
+        durationEl.textContent = formatDurationMs(item.durationMs);
+        titleWrap.append(nameEl, durationEl);
+
+        top.append(playBtn, titleWrap);
+
+        const waveCanvas = document.createElement("canvas");
+        waveCanvas.className = "soundpad-mini-wave";
+        waveCanvas.dataset.soundId = item.id;
+        waveCanvas.setAttribute("aria-hidden", "true");
+
+        const footer = document.createElement("div");
+        footer.className = "soundpad-card-footer";
+
+        const shortcutWrap = document.createElement("div");
+        shortcutWrap.className = "soundpad-shortcut-wrap";
+
+        const shortcutBtn = document.createElement("button");
+        shortcutBtn.type = "button";
+        const isCapturing = captureSoundpadId === item.id;
+        shortcutBtn.className = `button soundpad-shortcut-btn${isCapturing ? " is-capturing" : ""}${!item.shortcut && !isCapturing ? " is-empty" : ""}`;
+        const portalDesc = soundpadPortalDescriptions[item.id];
+        shortcutBtn.textContent = isCapturing
+            ? t("key_capture")
+            : (portalDesc || (item.shortcut ? formatHotkey(item.shortcut) : t("soundpad_set_shortcut")));
+        shortcutBtn.title = t("soundpad_set_shortcut");
+        if (isCapturing) captureSoundpadButton = shortcutBtn;
+
+        shortcutBtn.addEventListener("click", async () => {
+            if (captureHotkey) return;
+            if (waylandHotkeys && item.shortcut && !soundpadLocalOnlyIds.has(item.id)) {
+                try {
+                    await invoke("configure_wayland_global_shortcut");
+                } catch (error) {
+                    await showMessage({ title: t("notice"), message: String(error) });
+                }
+                return;
+            }
+            if (captureSoundpadId === item.id) {
+                finishSoundpadCapture();
+                return;
+            }
+            captureSoundpadId = item.id;
+            renderSoundpadView();
+            void configureGlobalHotkey();
+        });
+        shortcutWrap.append(shortcutBtn);
+
+        if (item.shortcut && !isCapturing) {
+            const clearBtn = document.createElement("button");
+            clearBtn.type = "button";
+            clearBtn.className = "button soundpad-icon-btn";
+            clearBtn.setAttribute("aria-label", t("soundpad_clear_shortcut"));
+            clearBtn.title = t("soundpad_clear_shortcut");
+            clearBtn.append(createSvgIcon(["M18 6 6 18", "M6 6l12 12"], 12));
+            clearBtn.addEventListener("click", async () => {
+                try {
+                    const res = await coreRequest("soundpad_set_shortcut", { id: item.id, shortcut: "" });
+                    if (res?.state) applySoundpadState(res.state);
+                } catch (error) {
+                    await showMessage({ title: t("notice"), message: String(error) });
+                }
+            });
+            shortcutWrap.append(clearBtn);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "soundpad-actions";
+
+        const renameBtn = document.createElement("button");
+        renameBtn.type = "button";
+        renameBtn.className = "button soundpad-icon-btn";
+        renameBtn.setAttribute("aria-label", t("soundpad_rename"));
+        renameBtn.title = t("soundpad_rename");
+        renameBtn.append(createSvgIcon([
+            "M12 20h9",
+            "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z",
+        ], 13));
+        renameBtn.addEventListener("click", () => void renameSoundpadClip(item));
+
+        const trimBtn = document.createElement("button");
+        trimBtn.type = "button";
+        trimBtn.className = "button soundpad-icon-btn";
+        trimBtn.setAttribute("aria-label", t("soundpad_trim"));
+        trimBtn.title = t("soundpad_trim");
+        trimBtn.append(createSvgIcon([
+            "M6 6a3 3 0 1 0 0.01 0Z",
+            "M6 18a3 3 0 1 0 0.01 0Z",
+            "M20 4 8.12 15.88",
+            "M14.47 14.48 20 20",
+            "M8.12 8.12 12 12",
+        ], 13));
+        trimBtn.addEventListener("click", () => void openSoundpadTrimDialog(item));
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "button soundpad-icon-btn button-danger-outline";
+        deleteBtn.setAttribute("aria-label", t("soundpad_delete"));
+        deleteBtn.title = t("soundpad_delete");
+        deleteBtn.append(createSvgIcon([
+            "M4 7h16",
+            "M9 7V4h6v3",
+            "M6 7l1 13h10l1-13",
+        ], 13));
+        deleteBtn.addEventListener("click", () => void deleteSoundpadClip(item));
+
+        actions.append(renameBtn, trimBtn, deleteBtn);
+        footer.append(shortcutWrap, actions);
+        card.append(top, waveCanvas, footer);
+        grid.append(card);
+    });
+
+    existingList.append(grid);
+    window.requestAnimationFrame(drawSoundpadMiniWaves);
+}
+
+function renderSoundpadTab(panel) {
+    panel.classList.add("soundpad-panel");
+
+    const fileInput = document.createElement("input");
+    fileInput.id = "soundpad-file-input";
+    fileInput.type = "file";
+    fileInput.accept = "audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus";
+    fileInput.multiple = true;
+    fileInput.hidden = true;
+    fileInput.addEventListener("change", () => {
+        if (fileInput.files?.length) void uploadSoundpadFiles(fileInput.files);
+        fileInput.value = "";
+    });
+
+    const toolbar = document.createElement("section");
+    toolbar.className = "card soundpad-toolbar";
+
+    const row = document.createElement("div");
+    row.className = "soundpad-toolbar-row";
+
+    const uploadBtn = document.createElement("button");
+    uploadBtn.id = "soundpad-upload-btn";
+    uploadBtn.type = "button";
+    uploadBtn.className = "button button-primary soundpad-upload-btn";
+    uploadBtn.append(createSvgIcon([
+        "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+        "M17 8l-5-5-5 5",
+        "M12 3v12",
+    ], 14));
+    const uploadLabel = document.createElement("span");
+    uploadLabel.textContent = t("soundpad_add");
+    uploadBtn.append(uploadLabel);
+    uploadBtn.addEventListener("click", () => fileInput.click());
+
+    const searchInput = document.createElement("input");
+    searchInput.id = "soundpad-search";
+    searchInput.type = "search";
+    searchInput.className = "soundpad-search";
+    searchInput.placeholder = t("soundpad_search");
+    searchInput.setAttribute("aria-label", t("soundpad_search"));
+    searchInput.addEventListener("input", () => {
+        soundpadSearchQuery = searchInput.value;
+        renderSoundpadView();
+    });
+
+    const stopAllBtn = document.createElement("button");
+    stopAllBtn.id = "soundpad-stop-all";
+    stopAllBtn.type = "button";
+    stopAllBtn.className = "button";
+    stopAllBtn.dataset.i18n = "soundpad_stop_all";
+    stopAllBtn.textContent = t("soundpad_stop_all");
+    stopAllBtn.disabled = true;
+    stopAllBtn.addEventListener("click", () => void stopAllSoundpadClips());
+
+    row.append(uploadBtn, searchInput, stopAllBtn);
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "soundpad-meta-row";
+
+    const volumeLabel = document.createElement("label");
+    volumeLabel.className = "slider-card soundpad-volume-card";
+    const volumeHead = document.createElement("span");
+    volumeHead.className = "slider-head";
+    const volumeTitle = document.createElement("span");
+    volumeTitle.className = "slider-title";
+    volumeTitle.dataset.i18n = "soundpad_volume";
+    volumeTitle.textContent = t("soundpad_volume");
+    const volumeOut = document.createElement("output");
+    volumeOut.id = "soundpad-volume-value";
+    volumeOut.className = "slider-value";
+    volumeOut.textContent = "100 %";
+    volumeHead.append(volumeTitle, volumeOut);
+
+    const volumeInput = document.createElement("input");
+    volumeInput.id = "soundpad-volume";
+    volumeInput.type = "range";
+    volumeInput.min = "0";
+    volumeInput.max = "150";
+    volumeInput.step = "1";
+    volumeInput.value = "100";
+    volumeInput.dataset.i18nLabel = "soundpad_volume";
+    volumeInput.setAttribute("aria-label", t("soundpad_volume"));
+    volumeInput.addEventListener("input", () => {
+        soundpadVolume = Math.max(0, Math.min(1.5, Number(volumeInput.value) / 100));
+        volumeOut.textContent = `${Math.round(soundpadVolume * 100)} %`;
+        window.clearTimeout(soundpadSettingsTimer);
+        soundpadSettingsTimer = window.setTimeout(() => {
+            if (!coreConnected) return;
+            void coreRequest("soundpad_set_settings", { volume: soundpadVolume }).catch(() => {});
+        }, 70);
+    });
+    volumeLabel.append(volumeHead, volumeInput);
+
+    const monitorSwitch = document.createElement("label");
+    monitorSwitch.className = "switch-row";
+    const monitorInput = document.createElement("input");
+    monitorInput.id = "soundpad-monitor";
+    monitorInput.type = "checkbox";
+    monitorInput.checked = soundpadMonitorEnabled;
+    monitorInput.addEventListener("change", () => {
+        soundpadMonitorEnabled = monitorInput.checked;
+        if (!soundpadMonitorEnabled) stopLocalSoundpadPreview();
+        if (!coreConnected) return;
+        void coreRequest("soundpad_set_settings", { monitorEnabled: soundpadMonitorEnabled })
+            .catch((error) => setAudioStatus(String(error), audioRunning, true));
+    });
+    const monitorTrack = document.createElement("span");
+    monitorTrack.className = "switch-track";
+    monitorTrack.setAttribute("aria-hidden", "true");
+    const monitorText = document.createElement("span");
+    monitorText.dataset.i18n = "soundpad_monitor";
+    monitorText.textContent = t("soundpad_monitor");
+    monitorSwitch.append(monitorInput, monitorTrack, monitorText);
+
+    metaRow.append(volumeLabel, monitorSwitch);
+
+    const shortcutWarn = document.createElement("p");
+    shortcutWarn.id = "soundpad-shortcut-warn";
+    shortcutWarn.className = "field-label";
+    shortcutWarn.hidden = true;
+
+    toolbar.append(row, metaRow, shortcutWarn);
+
+    const listHost = document.createElement("div");
+    listHost.id = "soundpad-list";
+
+    panel.addEventListener("dragover", (event) => {
+        if (!event.dataTransfer?.types?.includes("Files")) return;
+        event.preventDefault();
+        panel.classList.add("is-dragover");
+    });
+    panel.addEventListener("dragleave", (event) => {
+        if (!panel.contains(event.relatedTarget)) {
+            panel.classList.remove("is-dragover");
+        }
+    });
+    panel.addEventListener("drop", (event) => {
+        panel.classList.remove("is-dragover");
+        if (!event.dataTransfer?.files?.length) return;
+        event.preventDefault();
+        void uploadSoundpadFiles(event.dataTransfer.files);
+    });
+
+    panel.append(fileInput, toolbar, listHost);
+    renderSoundpadView();
+}
+
 function renderTabs() {
     const tabList = document.querySelector("#tab-list");
     const content = document.querySelector("#tab-content");
@@ -1041,6 +2175,8 @@ function renderTabs() {
             renderEqTab(panel);
         } else if (definition.special === "mixer") {
             renderMixerTab(panel);
+        } else if (definition.special === "soundpad") {
+            renderSoundpadTab(panel);
         } else {
             GROUPS[definition.groups].forEach((group) => panel.append(renderEffectCard(group)));
         }
@@ -1052,6 +2188,7 @@ function renderTabs() {
 }
 
 function selectTab(id) {
+    if (id !== "tab_soundpad" && captureSoundpadId !== null) finishSoundpadCapture();
     currentTab = id;
     document.querySelectorAll(".tab-button").forEach((button) => {
         const selected = button.dataset.tab === id;
@@ -1063,6 +2200,7 @@ function selectTab(id) {
         panel.hidden = panel.id !== id;
     });
     if (id === "tab_eq") drawEqCurve();
+    if (id === "tab_soundpad") window.requestAnimationFrame(drawSoundpadMiniWaves);
 }
 
 function applyLocalPatch(patch) {
@@ -1248,6 +2386,14 @@ function updateMeters(meter) {
     if (Boolean(meter.running) !== audioRunning) {
         audioRunning = Boolean(meter.running);
         setAudioStatus(audioRunning ? t("audio_started") : t("stopped"), audioRunning);
+    }
+    if (Array.isArray(meter.soundpadPlaying)) {
+        const nextIds = new Set(meter.soundpadPlaying);
+        if (!soundpadLocalSource && (nextIds.size !== soundpadPlayingIds.size
+            || [...nextIds].some((id) => !soundpadPlayingIds.has(id)))) {
+            soundpadPlayingIds = nextIds;
+            updateSoundpadPlayingUI();
+        }
     }
 }
 
@@ -1626,47 +2772,90 @@ function handleGlobalHotkey(state) {
     }
 }
 
+function handleSoundpadGlobalHotkey(payload) {
+    if (!payload || typeof payload.id !== "string") return;
+    if (waylandHotkeys && typeof payload.description === "string") {
+        soundpadPortalDescriptions[payload.id] = payload.description;
+        renderSoundpadView();
+        return;
+    }
+    if (captureHotkey || captureSoundpadId !== null) return;
+    void triggerSoundpadClip(payload.id, { stopIfPlaying: false });
+}
+
 function configureGlobalHotkey() {
     if (!("__TAURI_INTERNALS__" in window)) return Promise.resolve();
 
     hotkeyRegistrationQueue = hotkeyRegistrationQueue.then(async () => {
-        const desiredHotkey = !captureHotkey
-            && document.querySelector("#hotkey-enabled").checked
-            ? hotkey
-            : null;
-        if (registeredHotkey === desiredHotkey && (!hotkeyGlobalError || desiredHotkey)) return;
+        const hotkeyEnabled = document.querySelector("#hotkey-enabled")?.checked !== false;
+        const desiredHotkey = !captureHotkey && hotkeyEnabled ? hotkey : null;
+        const activeSoundpadEntries = captureSoundpadId === null
+            ? soundpadItems
+                .filter((item) => Boolean(item.shortcut))
+                .filter((item) => !(desiredHotkey && item.shortcut === desiredHotkey))
+                .map((item) => ({ id: item.id, shortcut: item.shortcut }))
+            : [];
+        const nextSoundpadSig = activeSoundpadEntries.map((entry) => `${entry.id}:${entry.shortcut}`).join("|");
+        if (registeredHotkey === desiredHotkey
+            && soundpadRegisteredKeySig === nextSoundpadSig
+            && (!hotkeyGlobalError || desiredHotkey)) {
+            return;
+        }
         try {
             if (desiredHotkey) {
                 listenForGlobalHotkey ??= await listen("voxcraft-global-hotkey", ({ payload }) => {
                     handleGlobalHotkey(payload);
                 });
             }
+            if (activeSoundpadEntries.length) {
+                listenForSoundpadHotkey ??= await listen("voxcraft-soundpad-hotkey", ({ payload }) => {
+                    handleSoundpadGlobalHotkey(payload);
+                });
+            }
             const previous = registeredHotkey;
             portalHotkeyDescription = "";
-            if (previous || desiredHotkey) {
+            soundpadPortalDescriptions = {};
+            soundpadLocalOnlyIds = new Set();
+            if (previous || desiredHotkey || soundpadRegisteredKeySig || nextSoundpadSig) {
                 waylandHotkeys ??= await invoke("is_wayland_session");
                 if (waylandHotkeys) {
                     registeredHotkey = null;
-                    portalHotkeyDescription =
-                        await invoke("set_wayland_global_shortcut", { shortcut: desiredHotkey }) ?? "";
+                    const portalResult = await invoke("set_wayland_global_shortcut", {
+                        shortcut: desiredHotkey,
+                        soundpadShortcuts: activeSoundpadEntries,
+                    });
+                    portalHotkeyDescription = portalResult?.bypassDescription || "";
+                    soundpadPortalDescriptions = portalResult?.soundpadDescriptions || {};
+                    activeSoundpadEntries.forEach((entry) => {
+                        if (!soundpadPortalDescriptions[entry.id]) {
+                            soundpadLocalOnlyIds.add(entry.id);
+                        }
+                    });
                 } else {
-                    if (previous) {
+                    if (previous && previous !== desiredHotkey) {
                         await invoke("configure_native_hotkey", { shortcut: previous, enabled: false });
                         registeredHotkey = null;
                     }
-                    if (desiredHotkey) {
+                    if (desiredHotkey && previous !== desiredHotkey) {
                         await invoke("configure_native_hotkey", { shortcut: desiredHotkey, enabled: true });
                     }
+                    const soundpadErrors = await invoke("configure_soundpad_hotkeys", {
+                        entries: activeSoundpadEntries,
+                    });
+                    soundpadLocalOnlyIds = new Set(Object.keys(soundpadErrors || {}));
                 }
             }
             releaseHeldHotkey(true);
             registeredHotkey = desiredHotkey;
+            soundpadRegisteredKeySig = nextSoundpadSig;
             hotkeyGlobalError = "";
         } catch (error) {
             hotkeyGlobalError = String(error);
+            activeSoundpadEntries.forEach((entry) => soundpadLocalOnlyIds.add(entry.id));
             console.error("Não foi possível configurar o atalho global:", error);
         }
         renderGlobalHotkeyStatus();
+        renderSoundpadView();
     });
 
     return hotkeyRegistrationQueue;
@@ -1741,6 +2930,36 @@ function setupHotkey() {
     });
 
     window.addEventListener("keydown", (event) => {
+        if (captureSoundpadId !== null) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const modifiers = hotkeyModifiersFromEvent(event);
+            if (event.code === "Escape" && modifiers.length === 0) {
+                finishSoundpadCapture();
+                return;
+            }
+            if (modifierKeyFromEvent(event)) {
+                if (captureSoundpadButton) {
+                    captureSoundpadButton.textContent = formatHotkeyCapture(modifiers);
+                }
+                return;
+            }
+            const key = normalizeHotkeyKey(event.code || event.key);
+            const captured = normalizeOptionalHotkey([...modifiers, key].join("+"));
+            const targetId = captureSoundpadId;
+            finishSoundpadCapture();
+            if (!captured) return;
+            if (hotkeyEnabledControl.checked && captured === hotkey) {
+                void showMessage({ title: t("notice"), message: t("soundpad_hotkey_conflict") });
+                return;
+            }
+            void coreRequest("soundpad_set_shortcut", { id: targetId, shortcut: captured })
+                .then((res) => {
+                    if (res?.state) applySoundpadState(res.state);
+                })
+                .catch((error) => showMessage({ title: t("notice"), message: String(error) }));
+            return;
+        }
         if (captureHotkey) {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -1761,15 +2980,38 @@ function setupHotkey() {
             finishCapture();
             return;
         }
+        const target = event.target;
+        const isFormControl = target instanceof HTMLElement
+            && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName);
+
+        if (!event.repeat && !isFormControl) {
+            const matchedClip = soundpadItems.find((item) => {
+                if (!item.shortcut) return false;
+                if (!matchesHotkeyEvent(event, item.shortcut)) return false;
+                const isBrowserMode = !("__TAURI_INTERNALS__" in window);
+                return isBrowserMode || Boolean(hotkeyGlobalError) || soundpadLocalOnlyIds.has(item.id);
+            });
+            if (matchedClip) {
+                event.preventDefault();
+                void triggerSoundpadClip(matchedClip.id, { stopIfPlaying: false });
+                return;
+            }
+        }
+
         if (registeredHotkey === hotkey || event.repeat
             || !hotkeyEnabledControl.checked
             || !matchesHotkeyEvent(event, hotkey)) return;
-        const target = event.target;
-        if (target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
+        if (isFormControl) return;
         event.preventDefault();
         pressHotkey();
     });
     window.addEventListener("keyup", (event) => {
+        if (captureSoundpadId !== null && modifierKeyFromEvent(event)) {
+            if (captureSoundpadButton) {
+                captureSoundpadButton.textContent = formatHotkeyCapture(hotkeyModifiersFromEvent(event));
+            }
+            return;
+        }
         if (captureHotkey && modifierKeyFromEvent(event)) {
             keyButton.textContent = formatHotkeyCapture(hotkeyModifiersFromEvent(event));
             return;
@@ -1782,6 +3024,7 @@ function setupHotkey() {
         }
     });
     window.addEventListener("blur", () => {
+        if (captureSoundpadId !== null) finishSoundpadCapture();
         if (registeredHotkey !== hotkey) releaseHeldHotkey();
     });
 
@@ -1871,15 +3114,18 @@ function setupDialogs() {
         });
     }
 
-    showMessage = ({ type = "alert", title, message, acceptLabel = "OK", danger = false }) => {
+    openModalDialog = openDialog;
+    closeModalDialog = closeDialog;
+
+    showMessage = ({ type = "alert", title, message, acceptLabel = "OK", danger = false, initialValue = "" }) => {
         if (pendingMessage) return Promise.resolve(null);
 
         messageTitle.textContent = title;
         messageText.textContent = message;
-        messageInput.value = "";
+        messageInput.value = initialValue;
         messageInput.hidden = type !== "input";
         messageCancel.hidden = type === "alert";
-        messageAccept.disabled = type === "input";
+        messageAccept.disabled = type === "input" && !String(initialValue).trim();
         messageAccept.textContent = acceptLabel;
         messageAccept.classList.toggle("button-danger", danger);
         messageAccept.classList.toggle("button-primary", !danger);
@@ -1888,6 +3134,7 @@ function setupDialogs() {
             pendingMessage = { resolve, value: null, type };
             openDialog(messageDialog, type === "input" ? messageInput
                 : type === "confirm" ? messageCancel : messageAccept);
+            if (type === "input" && initialValue) messageInput.select();
         });
     };
 
@@ -1951,6 +3198,7 @@ function setupDialogs() {
         button.addEventListener("click", () =>
             closeDialog(document.querySelector(`#${button.dataset.closeDialog}`)));
     });
+    setupSoundpadTrimDialog();
     document.querySelector("#theme-select").addEventListener("change", (event) => applyTheme(event.target.value));
     document.querySelector("#language-select").addEventListener("change", (event) => applyLanguage(event.target.value));
 }
@@ -2005,9 +3253,10 @@ async function connectCore() {
             setAudioStatus(status.message || t("core_unavailable"), false, true);
             return;
         }
-        const [loadedParams, presetList] = await Promise.all([
+        const [loadedParams, presetList, soundpadState] = await Promise.all([
             coreRequest("get_params"),
             coreRequest("list_presets"),
+            coreRequest("soundpad_list"),
         ]);
         let virtualOutputSetup = {
             supported: false,
@@ -2062,6 +3311,7 @@ async function connectCore() {
         renderPresets();
         renderDevices();
         renderControlValues();
+        applySoundpadState(soundpadState);
         if (virtualOutputSetup.supported
             && (!virtualOutputSetup.available || !virtualMicrophoneAvailable)) {
             setAudioStatus(
@@ -2161,6 +3411,8 @@ export function initializeStudio() {
         waveformDirty = true;
         drawEqCurve();
         drawWaveform(lastWaveformSamples);
+        drawSoundpadMiniWaves();
+        drawSoundpadTrimCanvas();
     };
 
     window.addEventListener("resize", redrawVisibleCanvases);

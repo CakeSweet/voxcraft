@@ -1424,6 +1424,269 @@ input[type="range"]::-moz-range-thumb {
     overflow-wrap: anywhere;
 }
 
+.soundpad-panel {
+    gap: 8px;
+}
+
+.soundpad-panel.is-dragover {
+    outline: 2px dashed var(--accent);
+    outline-offset: -4px;
+    border-radius: 10px;
+}
+
+.soundpad-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 11px 13px 12px;
+    border-color: var(--card-border);
+    background: var(--card-bg);
+}
+
+.soundpad-toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+
+.soundpad-upload-btn {
+    gap: 6px;
+}
+
+.soundpad-search {
+    min-width: 140px;
+    height: 32px;
+    flex: 1 1 180px;
+    padding: 0 10px;
+    border: 1px solid var(--control-border);
+    border-radius: 8px;
+    background: var(--entry-bg);
+    color: var(--text-primary);
+    font-size: 10px;
+}
+
+.soundpad-search::placeholder {
+    color: var(--text-subtle);
+}
+
+.soundpad-meta-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+}
+
+.soundpad-volume-card {
+    margin: 0;
+}
+
+.soundpad-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    gap: 8px;
+}
+
+.soundpad-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-color: var(--card-border);
+    background: var(--card-bg);
+    transition: border-color 130ms ease, background 130ms ease;
+}
+
+.soundpad-card.is-playing {
+    border-color: var(--live);
+}
+
+.soundpad-card-top {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+}
+
+.soundpad-play-btn {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    flex: 0 0 auto;
+    padding: 0;
+}
+
+.soundpad-card.is-playing .soundpad-play-btn {
+    border-color: var(--live);
+    background: var(--live);
+    color: var(--accent-text);
+}
+
+.soundpad-title-wrap {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.soundpad-name {
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.soundpad-duration {
+    color: var(--text-subtle);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+}
+
+.soundpad-mini-wave {
+    display: block;
+    width: 100%;
+    height: 28px;
+    border: 1px solid var(--canvas-border);
+    border-radius: 6px;
+    background: var(--canvas-bg);
+}
+
+.soundpad-card-footer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.soundpad-shortcut-wrap {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+}
+
+.soundpad-shortcut-btn {
+    min-width: 0;
+    min-height: 28px;
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    overflow: hidden;
+    padding: 0 8px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    text-overflow: ellipsis;
+}
+
+.soundpad-shortcut-btn.is-empty {
+    color: var(--text-muted);
+    font-family: inherit;
+    font-weight: 500;
+}
+
+.soundpad-shortcut-btn.is-capturing {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.soundpad-icon-btn {
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+    flex: 0 0 auto;
+    padding: 0;
+}
+
+.soundpad-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+}
+
+.soundpad-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 28px 18px;
+    border-color: var(--card-border);
+    background: var(--card-bg);
+    text-align: center;
+}
+
+.soundpad-empty-title {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.soundpad-empty-hint {
+    max-width: 380px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.soundpad-trim-dialog {
+    width: min(600px, calc(100vw - 32px));
+    max-width: 600px;
+}
+
+.soundpad-trim-name {
+    margin: 0 0 10px;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.soundpad-trim-wave-wrap {
+    position: relative;
+}
+
+.soundpad-trim-canvas {
+    display: block;
+    width: 100%;
+    height: 128px;
+    border: 1px solid var(--canvas-border);
+    border-radius: 8px;
+    background: var(--canvas-bg);
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.soundpad-trim-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.soundpad-trim-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.soundpad-trim-actions {
+    align-items: center;
+}
+
+.soundpad-trim-spacer {
+    margin-right: auto;
+}
+
 @media (max-width: 1220px) {
     .workspace {
         grid-template-columns: 300px minmax(0, 1fr);
@@ -1555,6 +1818,11 @@ input[type="range"]::-moz-range-thumb {
     .eq-bands {
         grid-template-columns: repeat(5, minmax(55px, 1fr));
         overflow-x: auto;
+    }
+
+    .soundpad-meta-row,
+    .soundpad-trim-controls {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 

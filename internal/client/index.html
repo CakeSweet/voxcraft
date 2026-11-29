@@ -299,6 +299,56 @@
                     </div>
                 </form>
             </dialog>
+
+            <dialog id="soundpad-trim-dialog" class="dialog soundpad-trim-dialog custom-scrollbar"
+                    aria-labelledby="soundpad-trim-title">
+                <section class="dialog-card">
+                    <header class="dialog-header">
+                        <h2 id="soundpad-trim-title" data-i18n="soundpad_trim_title">Cortar efeito sonoro</h2>
+                        <button class="icon-button" type="button" data-close-dialog="soundpad-trim-dialog"
+                                data-i18n-label="close" aria-label="Fechar">
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                                 stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+                                <path d="m4 4 8 8m0-8-8 8" />
+                            </svg>
+                        </button>
+                    </header>
+                    <p id="soundpad-trim-name" class="soundpad-trim-name"></p>
+                    <div class="soundpad-trim-wave-wrap">
+                        <canvas id="soundpad-trim-canvas" class="soundpad-trim-canvas"
+                                aria-label="Editor de corte do áudio"></canvas>
+                    </div>
+                    <div class="soundpad-trim-meta">
+                        <span data-i18n="soundpad_trim_selection">Seleção</span>
+                        <output id="soundpad-trim-duration" class="slider-value">0.00 s</output>
+                    </div>
+                    <div class="soundpad-trim-controls">
+                        <label class="slider-card">
+                            <span class="slider-head">
+                                <span class="slider-title" data-i18n="soundpad_trim_start">Início</span>
+                                <output id="soundpad-trim-start-value" class="slider-value">0.00 s</output>
+                            </span>
+                            <input id="soundpad-trim-start" type="range" min="0" max="1000" step="10" value="0" />
+                        </label>
+                        <label class="slider-card">
+                            <span class="slider-head">
+                                <span class="slider-title" data-i18n="soundpad_trim_end">Fim</span>
+                                <output id="soundpad-trim-end-value" class="slider-value">0.00 s</output>
+                            </span>
+                            <input id="soundpad-trim-end" type="range" min="0" max="1000" step="10" value="1000" />
+                        </label>
+                    </div>
+                    <div class="dialog-actions soundpad-trim-actions">
+                        <button id="soundpad-trim-preview" class="button" type="button"
+                                data-i18n="soundpad_preview">Prévia</button>
+                        <span class="soundpad-trim-spacer"></span>
+                        <button class="button" type="button" data-close-dialog="soundpad-trim-dialog"
+                                data-i18n="cancel">Cancelar</button>
+                        <button id="soundpad-trim-apply" class="button button-primary" type="button"
+                                data-i18n="soundpad_trim_save">Aplicar corte</button>
+                    </div>
+                </section>
+            </dialog>
         </div>
     </div>
 

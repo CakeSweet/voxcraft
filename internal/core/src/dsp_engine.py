@@ -296,6 +296,11 @@ class RealTimeDSPEngine:
         self._ramp_f64 = np.arange(2048, dtype=np.float64)
 
         self._pending_clear = False
+        self._soundpad_clips_base: dict[str, np.ndarray] = {}
+        self._soundpad_clips: dict[str, np.ndarray] = {}
+        self._soundpad_active: list[dict] = []
+        self._soundpad_volume = 1.0
+        self.last_soundpad_chunk: np.ndarray | None = None
         self._init_states()
 
     def _get_ramp_f64(self, n: int) -> np.ndarray:
@@ -303,11 +308,120 @@ class RealTimeDSPEngine:
             self._ramp_f64 = np.arange(n, dtype=np.float64)
         return self._ramp_f64[:n]
 
+    @staticmethod
+    def _resample_clip_48k(samples_48k: np.ndarray, dst_sr: float) -> np.ndarray:
+        arr = np.asarray(samples_48k, dtype=np.float32)
+        if len(arr) == 0 or abs(dst_sr - 48000.0) <= 1.0:
+            return arr.copy()
+        n_out = max(1, int(round(len(arr) * float(dst_sr) / 48000.0)))
+        if n_out == len(arr):
+            return arr.copy()
+        x_old = np.linspace(0.0, 1.0, len(arr), endpoint=False)
+        x_new = np.linspace(0.0, 1.0, n_out, endpoint=False)
+        return np.interp(x_new, x_old, arr).astype(np.float32)
+
+    def load_soundpad_clips(self, clips: dict[str, np.ndarray]) -> None:
+        with self._lock:
+            self._soundpad_clips_base = {
+                key: np.asarray(val, dtype=np.float32).copy()
+                for key, val in clips.items()
+            }
+            self._soundpad_clips = {
+                key: self._resample_clip_48k(val, self.sr)
+                for key, val in self._soundpad_clips_base.items()
+            }
+            self._soundpad_active = [
+                entry for entry in self._soundpad_active
+                if entry["id"] in self._soundpad_clips
+            ]
+
+    def set_soundpad_clip(self, sound_id: str, samples_48k: np.ndarray) -> None:
+        arr = np.asarray(samples_48k, dtype=np.float32).copy()
+        with self._lock:
+            self._soundpad_clips_base[sound_id] = arr
+            self._soundpad_clips[sound_id] = self._resample_clip_48k(arr, self.sr)
+            self._soundpad_active = [
+                entry for entry in self._soundpad_active if entry["id"] != sound_id
+            ]
+
+    def remove_soundpad_clip(self, sound_id: str) -> None:
+        with self._lock:
+            self._soundpad_clips_base.pop(sound_id, None)
+            self._soundpad_clips.pop(sound_id, None)
+            self._soundpad_active = [
+                entry for entry in self._soundpad_active if entry["id"] != sound_id
+            ]
+
+    def set_soundpad_volume(self, volume: float) -> None:
+        with self._lock:
+            self._soundpad_volume = max(0.0, min(1.5, float(volume)))
+
+    def trigger_soundpad(self, sound_id: str) -> bool:
+        with self._lock:
+            clip = self._soundpad_clips.get(sound_id)
+            if clip is None or len(clip) == 0:
+                return False
+            self._soundpad_active = [
+                entry for entry in self._soundpad_active if entry["id"] != sound_id
+            ]
+            if len(self._soundpad_active) >= 6:
+                self._soundpad_active.pop(0)
+            self._soundpad_active.append({"id": sound_id, "samples": clip, "pos": 0})
+            return True
+
+    def stop_soundpad(self, sound_id: str | None = None) -> None:
+        with self._lock:
+            if sound_id is None:
+                self._soundpad_active.clear()
+            else:
+                self._soundpad_active = [
+                    entry for entry in self._soundpad_active if entry["id"] != sound_id
+                ]
+
+    def active_soundpad_ids(self) -> list[str]:
+        with self._lock:
+            return [entry["id"] for entry in self._soundpad_active]
+
+    def _mix_soundpad_unlocked(self, n: int) -> np.ndarray | None:
+        if not self._soundpad_active or self._soundpad_volume <= 0.001:
+            if self._soundpad_active and self._soundpad_volume <= 0.001:
+                # Continua avançando posição para manter a duração consistente mesmo mutado.
+                remaining = []
+                for entry in self._soundpad_active:
+                    entry["pos"] += n
+                    if entry["pos"] < len(entry["samples"]):
+                        remaining.append(entry)
+                self._soundpad_active = remaining
+            self.last_soundpad_chunk = None
+            return None
+
+        mix = np.zeros(n, dtype=np.float32)
+        remaining = []
+        vol = float(self._soundpad_volume)
+        for entry in self._soundpad_active:
+            samples = entry["samples"]
+            pos = entry["pos"]
+            take = min(n, len(samples) - pos)
+            if take > 0:
+                mix[:take] += samples[pos:pos + take] * vol
+                entry["pos"] = pos + take
+            if entry["pos"] < len(samples):
+                remaining.append(entry)
+        self._soundpad_active = remaining
+        np.clip(mix, -1.0, 1.0, out=mix)
+        self.last_soundpad_chunk = mix
+        return mix
+
     def set_sample_rate(self, sample_rate: float):
         with self._lock:
             if abs(self.sr - float(sample_rate)) > 1.0:
                 self.sr = float(sample_rate)
                 self._init_states()
+                self._soundpad_clips = {
+                    key: self._resample_clip_48k(val, self.sr)
+                    for key, val in self._soundpad_clips_base.items()
+                }
+                self._soundpad_active.clear()
 
     def update_params(self, new_params: DSPParams):
         with self._lock:
@@ -514,11 +628,17 @@ class RealTimeDSPEngine:
             if abs(p.output_gain_db) > 0.05:
                 x *= 10.0 ** (p.output_gain_db / 20.0)
 
+            soundpad_chunk = self._mix_soundpad_unlocked(n)
+
             if p.bypass:
                 # Mantém a voz original linear, limitando apenas amostras fora da faixa.
+                if soundpad_chunk is not None:
+                    x += soundpad_chunk
                 np.clip(x, -1.0, 1.0, out=x)
             else:
                 x = np.tanh(x * 0.92).astype(np.float32) * 0.98
+                if soundpad_chunk is not None:
+                    x = np.clip(x + soundpad_chunk, -1.0, 1.0)
 
             out_db = self._peak_db(x)
             self.output_peak_db = 0.65 * self.output_peak_db + 0.35 * out_db
