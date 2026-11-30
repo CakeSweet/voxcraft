@@ -29,7 +29,7 @@ GLOBAL_DYNAMICS_FIELDS = frozenset({
     "input_gain_db", "output_gain_db",
     "gate_threshold_db",
     "comp_enabled", "comp_threshold_db", "comp_ratio",
-    "noise_suppression_level",
+    "noise_suppression_enabled", "noise_suppression_level",
 })
 PRESET_EXCLUDED_FIELDS = GLOBAL_DYNAMICS_FIELDS | {"bypass"}
 

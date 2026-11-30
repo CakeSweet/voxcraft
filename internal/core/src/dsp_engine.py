@@ -14,6 +14,7 @@ class DSPParams:
     output_gain_db: float = 0.0
 
     # Supressão de ruído e compressor
+    noise_suppression_enabled: bool = True
     noise_suppression_level: int = 2  # Supressão espectral Python: 0–3
     gate_threshold_db: float = -44.0
     comp_enabled: bool = True
@@ -426,6 +427,7 @@ class RealTimeDSPEngine:
     def update_params(self, new_params: DSPParams):
         with self._lock:
             prev_bypass = bool(self.params.bypass)
+            prev_noise_suppression_enabled = bool(self.params.noise_suppression_enabled)
             prev_noise_suppression_level = self.params.noise_suppression_level
             self.params = new_params.copy()
             self._eq_dirty = True
@@ -433,6 +435,8 @@ class RealTimeDSPEngine:
                 self._pending_clear = True
             if self.params.noise_suppression_level != prev_noise_suppression_level:
                 self._noise_suppressor.set_level(self.params.noise_suppression_level)
+            if bool(self.params.noise_suppression_enabled) != prev_noise_suppression_enabled:
+                self._noise_suppressor.reset()
 
     def clear_effect_buffers(self):
         with self._lock:
@@ -648,8 +652,9 @@ class RealTimeDSPEngine:
     def _process_chain_unlocked(self, x: np.ndarray, p: DSPParams) -> np.ndarray:
         n = len(x)
 
-        # 1. Supressão espectral adaptativa em Python; preserva quadros entre callbacks.
-        x = self._noise_suppressor.process(x)
+        # 1. Supressão de ruído aplicada exclusivamente na voz raiz, antes de qualquer modificador.
+        if p.noise_suppression_enabled:
+            x = self._noise_suppressor.process(x)
 
         # 2. Noise Gate depois da supressão, antes do compressor.
         x = self._apply_noise_gate_unlocked(x, p.gate_threshold_db)

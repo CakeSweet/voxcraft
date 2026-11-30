@@ -20,6 +20,7 @@ const TEXT = {
         hold_key: "Segurar tecla", ptt_release_delay: "Perdurar eco (PTT)",
         levels_section: "Níveis", input_lbl: "Entrada", output_lbl: "Saída",
         dynamics_section: "Dinâmica & Ganho", input_gain: "Ganho de Entrada",
+        noise_suppression: "Supressão de Ruído",
         noise_suppression_level: "Intensidade da Supressão",
         suppression_level_0: "Leve", suppression_level_1: "Moderada",
         suppression_level_2: "Forte", suppression_level_3: "Máxima",
@@ -109,6 +110,7 @@ const TEXT = {
         hold_key: "Hold key", ptt_release_delay: "Echo linger (PTT)",
         levels_section: "Levels", input_lbl: "Input", output_lbl: "Output",
         dynamics_section: "Dynamics & Gain", input_gain: "Input Gain",
+        noise_suppression: "Noise Suppression",
         noise_suppression_level: "Suppression strength",
         suppression_level_0: "Light", suppression_level_1: "Moderate",
         suppression_level_2: "Strong", suppression_level_3: "Maximum",
@@ -198,6 +200,7 @@ const TEXT = {
         hold_key: "Mantener tecla", ptt_release_delay: "Eco al soltar (PTT)",
         levels_section: "Niveles", input_lbl: "Entrada", output_lbl: "Salida",
         dynamics_section: "Dinámica y Ganancia", input_gain: "Ganancia de Entrada",
+        noise_suppression: "Supresión de Ruido",
         noise_suppression_level: "Intensidad de supresión",
         suppression_level_0: "Leve", suppression_level_1: "Moderada",
         suppression_level_2: "Fuerte", suppression_level_3: "Máxima",
@@ -277,7 +280,7 @@ const TEXT = {
 
 const PARAMS_DEFAULT = {
     bypass: false, input_gain_db: 0, output_gain_db: 0,
-    noise_suppression_level: 2, gate_threshold_db: -44,
+    noise_suppression_enabled: true, noise_suppression_level: 2, gate_threshold_db: -44,
     comp_enabled: true, comp_threshold_db: -18, pitch_enabled: false, pitch_semitones: 0, pitch_cents: 0,
     pitch_mix: 1, freq_shift_enabled: false, freq_shift_hz: 0, freq_shift_mix: 1, vocoder_enabled: false,
     vocoder_carrier: "Dente de Serra", vocoder_freq_hz: 110, vocoder_smooth: 0.45, vocoder_mix: 0.85,
@@ -438,6 +441,7 @@ const TAB_DEFS = [
 ];
 
 const MIXER_MODULES = [
+    ["noise_suppression_enabled", "noise_suppression"],
     ["pitch_enabled", "pitch_shift"], ["freq_shift_enabled", "freq_shift"],
     ["vocoder_enabled", "vocoder"], ["eq_enabled", "equalizer"],
     ["phaser_enabled", "phaser"], ["wah_enabled", "wah"],

@@ -126,8 +126,90 @@ class NoiseSuppressionParameterTests(unittest.TestCase):
         params.noise_suppression_level = 3
         preset = preset_effect_params(params)
 
+        self.assertIs(params.noise_suppression_enabled, True)
+        self.assertNotIn("noise_suppression_enabled", preset)
         self.assertNotIn("noise_suppression_level", preset)
-        self.assertFalse(hasattr(params, "noise_suppression_enabled"))
+
+    def test_can_disable_noise_suppression_in_effects_chain(self):
+        engine = dsp_engine.RealTimeDSPEngine(48_000)
+        params = engine.params.copy()
+        params.noise_suppression_enabled = False
+        params.eq_enabled = False
+        params.comp_enabled = False
+        params.gate_threshold_db = -80.0
+        engine.update_params(params)
+
+        rng = np.random.default_rng(99)
+        noise = rng.normal(0.0, 0.015, 48_000).astype(np.float32)
+        output = np.concatenate([
+            engine.process(noise[i:i + 480])
+            for i in range(0, len(noise), 480)
+        ])
+
+        self.assertEqual(engine._noise_suppressor._history_count, 0)
+        self.assertGreater(
+            float(np.sqrt(np.mean(output[24_000:] ** 2))),
+            float(np.sqrt(np.mean(noise[24_000:] ** 2))) * 0.85,
+        )
+
+    def test_suppressor_runs_only_on_root_voice_before_modifiers(self):
+        engine = dsp_engine.RealTimeDSPEngine(48_000)
+        params = engine.params.copy()
+        params.noise_suppression_enabled = True
+        params.noise_suppression_level = 3
+        params.ring_enabled = True
+        params.ring_freq_hz = 120.0
+        params.ring_mix = 1.0
+        params.eq_enabled = False
+        engine.update_params(params)
+
+        sample_rate = 48_000
+        rng = np.random.default_rng(77)
+        # Primeiro aquece o perfil de ruído apenas com ruído ambiente
+        bg = rng.normal(0.0, 0.012, sample_rate // 2).astype(np.float32)
+        for i in range(0, len(bg), 480):
+            engine.process(bg[i:i + 480])
+
+        # Depois envia voz raiz limpa + ruído baixo; Ring Modulator deve modular livremente sem o supressor apagar os harmônicos gerados
+        t = np.arange(sample_rate, dtype=np.float32) / sample_rate
+        voice = (0.12 * np.sin(2 * np.pi * 440.0 * t)).astype(np.float32)
+        out = np.concatenate([
+            engine.process(voice[i:i + 480])
+            for i in range(0, len(voice), 480)
+        ])
+
+        tail = out[sample_rate // 2:]
+        spectrum = np.abs(np.fft.rfft(tail))
+        freqs = np.fft.rfftfreq(len(tail), 1.0 / sample_rate)
+        # Bandas laterais do Ring Modulator (440 +/- 120 Hz -> 320 Hz e 560 Hz) devem estar presentes e fortes
+        sideband_low = float(np.max(spectrum[(freqs > 315.0) & (freqs < 325.0)]))
+        sideband_high = float(np.max(spectrum[(freqs > 555.0) & (freqs < 565.0)]))
+        self.assertGreater(sideband_low, 50.0)
+        self.assertGreater(sideband_high, 50.0)
+
+    def test_reduces_loud_stationary_noise_and_impulsive_clicks(self):
+        suppressor = dsp_engine.StreamingNoiseSuppressor(48_000, level=2)
+        rng = np.random.default_rng(42)
+        # Ruído constante mais alto (-30 dBFS, acima do antigo teto de -42 dBFS)
+        loud_noise = rng.normal(0.0, 0.03, 48_000).astype(np.float32)
+        noise_out = np.concatenate([
+            suppressor.process(loud_noise[i:i + 480])
+            for i in range(0, len(loud_noise), 480)
+        ])
+        in_rms = float(np.sqrt(np.mean(loud_noise[24_000:] ** 2)))
+        out_rms = float(np.sqrt(np.mean(noise_out[24_000:] ** 2)))
+        self.assertLess(out_rms, in_rms * 0.45)
+
+        # Clique impulsivo de teclado (~5 kHz sem base vocal) deve ser fortemente atenuado
+        t_click = np.arange(480, dtype=np.float32) / 48_000
+        click = (0.18 * np.sin(2 * np.pi * 5200.0 * t_click) * np.hanning(480)).astype(np.float32)
+        click_out = np.concatenate([
+            suppressor.process(click),
+            suppressor.process(np.zeros(480, dtype=np.float32)),
+            suppressor.process(np.zeros(480, dtype=np.float32)),
+        ])
+        self.assertLess(float(np.max(np.abs(click_out))), 0.06)
+
 
 
 class NoiseGateTests(unittest.TestCase):
