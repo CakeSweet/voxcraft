@@ -98,9 +98,7 @@ The **Minimize** button hides VoxCraft in the tray without stopping audio;
 
 ## Updates
 
-Use **Update** in the app to check, download, and install a signed release. The
-current source uses the standard Tauri updater for `.exe`, `.deb`, and `.rpm`.
-The APT and DNF commands above are for manual installation.
+VoxCraft checks for signed releases on startup, downloads them in the background, and marks the **Update** button when an update is ready. On `.exe` and `.deb`, installation uses the standard Tauri updater; on `.rpm` (Fedora/RHEL and openSUSE), VoxCraft verifies the release's Minisign signature and installs the package through `dnf5`/`dnf` (or `zypper`/`yum`/`rpm` as fallback). The APT and DNF commands above are for manual installation.
 
 ## Routing to Discord & Games
 
@@ -247,9 +245,7 @@ encerra o programa e interrompe o áudio.
 
 ## Atualizações
 
-Use **Atualizar** no app para verificar, baixar e instalar uma versão assinada.
-O código atual usa apenas o atualizador padrão do Tauri para `.exe`, `.deb` e
-`.rpm`. Os comandos APT e DNF acima são para instalação manual.
+O VoxCraft verifica releases assinadas ao iniciar, faz o download em segundo plano e destaca o botão **Atualizar** quando a versão está pronta. Em `.exe` e `.deb`, a instalação usa o atualizador padrão do Tauri; em `.rpm` (Fedora/RHEL e openSUSE), o VoxCraft valida a assinatura Minisign do pacote e instala via `dnf5`/`dnf` (com fallback para `zypper`/`yum`/`rpm`). Os comandos APT e DNF acima são para instalação manual.
 
 ## Configuração no Discord e Jogos
 

@@ -905,6 +905,8 @@ pub fn run() {
             autostart::get_autostart_state,
             autostart::set_autostart_enabled,
             updater::updater_target,
+            updater::download_rpm_update,
+            updater::install_rpm_update,
             updater::restart_app
         ])
         .on_window_event(|window, event| {
@@ -920,6 +922,7 @@ pub fn run() {
             // The Windows updater clears Tauri resources before exiting to run NSIS.
             app.resources_table().add(CoreShutdown(Arc::clone(&core)));
             app.manage(core);
+            app.manage(updater::PendingRpmUpdate::default());
             app.manage(SoundpadShortcutState::default());
             #[cfg(target_os = "linux")]
             app.manage(PortalShortcutState::default());
@@ -988,6 +991,7 @@ pub fn run() {
                 }
             }
             app_handle.state::<Arc<CoreState>>().shutdown();
+            app_handle.state::<updater::PendingRpmUpdate>().clear();
             #[cfg(target_os = "linux")]
             app_handle.state::<PortalShortcutState>().shutdown();
         }

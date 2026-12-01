@@ -428,7 +428,29 @@ select {
 }
 
 #open-updates {
+    position: relative;
     width: 88px;
+}
+
+#open-updates.has-update {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+#open-updates.has-update.is-ready {
+    border-color: var(--live);
+    color: var(--live);
+}
+
+#open-updates.has-update::after {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
 }
 
 #bypass-button {

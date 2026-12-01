@@ -1,0 +1,19 @@
+{
+  "name": "voxcraft-studio",
+  "private": true,
+  "version": "2.5.8",
+  "type": "module",
+  "scripts": {
+    "dev": "vite internal/client --host 0.0.0.0 --port 3000",
+    "build": "vite build internal/client",
+    "lint": "for f in internal/client/src-front/*.js docs/app.js; do node --check \"$f\" || exit 1; done",
+    "test": "node --test internal/client/src-front/*.test.js"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-updater": "^2.10.1"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0"
+  }
+}
