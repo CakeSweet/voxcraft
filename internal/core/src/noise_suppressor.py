@@ -1,53 +1,47 @@
-"""Supressão de ruído em tempo real de alta precisão (ERB MMSE-LSA + VAD harmônico)."""
+"""Supressão de ruído em tempo real baseada no algoritmo do OBS (SpeexDSP: Bark + IMCRA + Ephraim-Malah MMSE-LSA)."""
 
 from __future__ import annotations
 
 import numpy as np
 
 
-def _hz_to_erb(freq_hz: np.ndarray | float) -> np.ndarray | float:
-    return 21.4 * np.log10(1.0 + 0.00437 * np.asarray(freq_hz, dtype=np.float64))
+def _hz_to_bark(freq_hz: np.ndarray | float) -> np.ndarray | float:
+    f = np.asarray(freq_hz, dtype=np.float64)
+    return 13.1 * np.arctan(0.00076 * f) + 3.5 * np.arctan((f / 7500.0) ** 2)
 
 
-def _erb_to_hz(erb: np.ndarray | float) -> np.ndarray | float:
-    return (np.power(10.0, np.asarray(erb, dtype=np.float64) / 21.4) - 1.0) / 0.00437
-
-
-def _build_erb_filterbank(
+def _build_bark_filterbank(
     fft_size: int, sample_rate: float, n_bands: int = 24
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Constrói matrizes de análise e síntese em escala perceptual ERB."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Constrói banco de filtros em escala crítica Bark estilo SpeexDSP/OBS."""
     bins = fft_size // 2 + 1
     freqs = np.fft.rfftfreq(fft_size, d=1.0 / float(sample_rate)).astype(np.float32)
 
-    f_min = 50.0
     f_max = min(20000.0, float(sample_rate) * 0.48)
-    if f_max <= f_min + 100.0:
-        f_max = float(sample_rate) * 0.48
-
-    erb_pts = np.linspace(float(_hz_to_erb(f_min)), float(_hz_to_erb(f_max)), n_bands + 2)
-    hz_pts = _erb_to_hz(erb_pts)
+    bark_freqs = _hz_to_bark(freqs)
+    bark_pts = np.linspace(0.0, float(_hz_to_bark(f_max)), n_bands + 2)
+    centers_bark = bark_pts[1:-1]
 
     weights = np.zeros((n_bands, bins), dtype=np.float32)
     for b in range(n_bands):
-        left = float(hz_pts[b])
-        center = float(hz_pts[b + 1])
-        right = float(hz_pts[b + 2])
-        rising = (freqs - left) / max(1e-6, center - left)
-        falling = (right - freqs) / max(1e-6, right - center)
+        left = float(bark_pts[b])
+        center = float(bark_pts[b + 1])
+        right = float(bark_pts[b + 2])
+        rising = (bark_freqs - left) / max(1e-6, center - left)
+        falling = (right - bark_freqs) / max(1e-6, right - center)
         tri = np.maximum(0.0, np.minimum(rising, falling)).astype(np.float32)
         if float(np.sum(tri)) <= 1e-6:
-            nearest = int(np.argmin(np.abs(freqs - center)))
+            nearest = int(np.argmin(np.abs(bark_freqs - center)))
             tri[nearest] = 1.0
         weights[b] = tri
 
-    # Normaliza cada banda pela soma de pesos para obter potência média por banda.
+    # Análise normalizada por banda (potência média na banda Bark)
     analysis = weights / np.maximum(weights.sum(axis=1, keepdims=True), 1e-12)
 
-    # Matriz de síntese: garante soma unitária em cada bin FFT para reconstrução transparente.
+    # Síntese Bark -> bins FFT com soma unitária por bin
     synth = weights.T.copy()
-    low_bins = freqs <= float(hz_pts[1])
-    high_bins = freqs >= float(hz_pts[-2])
+    low_bins = bark_freqs <= float(centers_bark[0])
+    high_bins = bark_freqs >= float(centers_bark[-1])
     synth[low_bins, :] = 0.0
     synth[low_bins, 0] = 1.0
     synth[high_bins, :] = 0.0
@@ -56,18 +50,25 @@ def _build_erb_filterbank(
     row_sums = synth.sum(axis=1)
     zero_rows = row_sums <= 1e-6
     if np.any(zero_rows):
-        centers = hz_pts[1:-1]
         for idx in np.flatnonzero(zero_rows):
-            nearest_band = int(np.argmin(np.abs(centers - freqs[idx])))
+            nearest_band = int(np.argmin(np.abs(centers_bark - bark_freqs[idx])))
             synth[idx, nearest_band] = 1.0
         row_sums = synth.sum(axis=1)
 
     synth /= np.maximum(row_sums[:, None], 1e-12)
-    return analysis.astype(np.float32), synth.astype(np.float32), freqs
+
+    # Máscara das bandas vocais (~100 Hz a ~5 kHz) para estimação global Pframe
+    bark_low_voice = float(_hz_to_bark(95.0))
+    bark_high_voice = float(_hz_to_bark(min(5000.0, float(sample_rate) * 0.44)))
+    voice_band_mask = (centers_bark >= bark_low_voice) & (centers_bark <= bark_high_voice)
+    if not np.any(voice_band_mask):
+        voice_band_mask = np.ones(n_bands, dtype=bool)
+
+    return analysis.astype(np.float32), synth.astype(np.float32), freqs, voice_band_mask
 
 
 def _exp1_approx(v: np.ndarray) -> np.ndarray:
-    """Aproximação vetorizada rápida da integral exponencial E1(v) (Abramowitz & Stegun)."""
+    """Aproximação vetorizada da integral exponencial E1(v) para ganho MMSE-LSA."""
     vc = np.clip(v, 1e-5, 35.0)
     small = vc <= 1.0
     out = np.empty_like(vc, dtype=np.float32)
@@ -91,14 +92,14 @@ def _exp1_approx(v: np.ndarray) -> np.ndarray:
 
 
 class StreamingNoiseSuppressor:
-    """Supressor de ruído em tempo real estilo Krisp baseado em bandas ERB, MMSE-LSA, MCRA e VAD harmônico."""
+    """Supressor de ruído estilo OBS Studio (SpeexDSP: 24 bandas Bark, IMCRA e MMSE-LSA)."""
 
-    # (over_subtraction, min_gain_linear, vad_floor_linear, bin_residual_blend)
+    # (over_subtraction, suppress_db, bark_weight, click_cap)
     _STRENGTH = (
-        (1.05, 0.20, 0.30, 0.12),   # 0: Leve (-14 dB máx)
-        (1.40, 0.08, 0.13, 0.22),   # 1: Moderada (-22 dB máx)
-        (1.80, 0.025, 0.04, 0.32),  # 2: Forte (-32 dB máx, padrão)
-        (2.30, 0.008, 0.012, 0.42), # 3: Máxima (-42 dB máx)
+        (1.15, -18.0, 0.72, 0.25),   # 0: Leve (-18 dB)
+        (1.40, -26.0, 0.74, 0.12),   # 1: Moderada (-26 dB)
+        (1.65, -35.0, 0.76, 0.04),   # 2: Forte (-35 dB, padrão estilo OBS)
+        (2.00, -48.0, 0.80, 0.015),  # 3: Máxima (-48 dB)
     )
 
     def __init__(self, sample_rate: float, level: int = 2):
@@ -123,42 +124,38 @@ class StreamingNoiseSuppressor:
         self._first_frame = True
 
         self._n_bands = 24
-        self._erb_filter, self._erb_interp, self._freqs = _build_erb_filterbank(
-            self.fft_size, self.sample_rate, self._n_bands
-        )
+        (
+            self._bark_filter,
+            self._bark_synth,
+            self._freqs,
+            self._voice_band_mask,
+        ) = _build_bark_filterbank(self.fft_size, self.sample_rate, self._n_bands)
         bins = self.fft_size // 2 + 1
 
-        # Máscaras espectrais para detecção de atividade de voz (VAD harmônico + formantes)
+        # Máscaras auxiliares para distinguir fala pura na inicialização, cliques e rumble sub-65 Hz
         self._voice_mask = (self._freqs >= 95.0) & (self._freqs <= min(4200.0, self.sample_rate * 0.45))
         self._low_voice_mask = (self._freqs >= 95.0) & (self._freqs <= 1200.0)
         self._high_mask = self._freqs >= min(3200.0, self.sample_rate * 0.30)
-        self._rumble_mask = (self._freqs > 12.0) & (self._freqs < 68.0)
+        self._rumble_mask = (self._freqs > 14.0) & (self._freqs < 65.0)
 
-        # Estado de aprendizado de perfil de ruído (por bin e por banda ERB)
-        self._history = np.zeros((48, bins), dtype=np.float32)
+        # Estado IMCRA (Improved Minima Controlled Recursive Averaging) estilo SpeexDSP
         self._history_count = 0
-        self._history_index = 0
-        self._frames_since_profile = 0
         self._noise_power = np.zeros(bins, dtype=np.float32)
+        self._S = np.zeros(bins, dtype=np.float32)
+        self._Smin = np.zeros(bins, dtype=np.float32)
+        self._Stmp = np.zeros(bins, dtype=np.float32)
+        self._padded_ps = np.zeros(bins + 2, dtype=np.float32)
+        self._min_count = 0
 
-        self._noise_band = np.zeros(self._n_bands, dtype=np.float32)
-        self._band_s_fast = np.zeros(self._n_bands, dtype=np.float32)
-        self._band_s_slow = np.zeros(self._n_bands, dtype=np.float32)
-        self._band_min = np.zeros(self._n_bands, dtype=np.float32)
-        self._band_min_tmp = np.zeros(self._n_bands, dtype=np.float32)
-        self._min_window_counter = 0
-        self._min_initialized = False
-
-        # Estimador Ephraim-Malah (a priori SNR) e ganhos suavizados
-        self._prev_band_gain = np.ones(self._n_bands, dtype=np.float32)
-        self._prev_band_power = np.zeros(self._n_bands, dtype=np.float32)
+        # Memória espectral Ephraim-Malah (old_ps, zeta, Pframe e ganhos suavizados)
+        self._old_ps = np.zeros(bins, dtype=np.float32)
+        self._old_band_ps = np.zeros(self._n_bands, dtype=np.float32)
+        self._band_zeta = np.zeros(self._n_bands, dtype=np.float32)
         self._gain = np.ones(bins, dtype=np.float32)
         self._padded_gain = np.ones(bins + 2, dtype=np.float32)
 
-        # Hangover de fala e detecção de transientes impulsivos (teclado / mouse)
-        self._speech_prob = 0.0
+        self._p_frame = 0.02
         self._speech_hangover = 0
-        self._voiced_streak = 0
 
     def set_level(self, level: int) -> None:
         if type(level) is not int or level not in range(len(self._STRENGTH)):
@@ -174,37 +171,29 @@ class StreamingNoiseSuppressor:
         self._output = np.zeros(self.frame_samples, dtype=np.float32)
         self._first_frame = True
 
-        self._history.fill(0)
         self._history_count = 0
-        self._history_index = 0
-        self._frames_since_profile = 0
         self._noise_power.fill(0)
+        self._S.fill(0)
+        self._Smin.fill(0)
+        self._Stmp.fill(0)
+        self._padded_ps.fill(0)
+        self._min_count = 0
 
-        self._noise_band.fill(0)
-        self._band_s_fast.fill(0)
-        self._band_s_slow.fill(0)
-        self._band_min.fill(0)
-        self._band_min_tmp.fill(0)
-        self._min_window_counter = 0
-        self._min_initialized = False
-
-        self._prev_band_gain.fill(1)
-        self._prev_band_power.fill(0)
+        self._old_ps.fill(0)
+        self._old_band_ps.fill(0)
+        self._band_zeta.fill(0)
         self._gain.fill(1)
         self._padded_gain.fill(1)
 
-        self._speech_prob = 0.0
+        self._p_frame = 0.02
         self._speech_hangover = 0
-        self._voiced_streak = 0
 
-    def _analyze_speech_features(
-        self, power: np.ndarray, band_power: np.ndarray, frame_rms: float
-    ) -> tuple[bool, bool, float]:
-        """Distingue voz humana de ruído estacionário e cliques impulsivos (teclado/mouse)."""
-        voice_power = power[self._voice_mask]
+    def _analyze_frame(
+        self, ps: np.ndarray, band_ps: np.ndarray, frame_rms: float
+    ) -> tuple[bool, bool, bool]:
+        """Analisa características do quadro para partida segura, fala tonal e cliques impulsivos."""
+        voice_power = ps[self._voice_mask]
         if len(voice_power) > 4:
-            # Flatness espectral (média geométrica / aritmética): voz tem harmônicos claros (< 0.35);
-            # ruído branco/rosa/ventoinha tem espectro plano (> 0.50).
             vp = np.maximum(voice_power, 1e-14)
             arith_mean = float(np.mean(vp))
             geom_mean = float(np.exp(np.mean(np.log(vp))))
@@ -214,149 +203,107 @@ class StreamingNoiseSuppressor:
             flatness = 1.0
             peak_ratio = 1.0
 
-        low_voice_energy = float(np.sum(power[self._low_voice_mask]))
-        high_energy = float(np.sum(power[self._high_mask])) if np.any(self._high_mask) else 0.0
-        total_energy = float(np.sum(power[1:])) + 1e-12
-        low_voice_share = low_voice_energy / total_energy
-
-        # Razão sinal-ruído sobre a estimativa atual de banda
-        if self._min_initialized:
-            ref_noise = np.maximum(self._noise_band, self._band_min) + 1e-12
-            # Foca bandas de voz (bandas 1..17 correspondem ~70 Hz – 4.5 kHz)
-            voice_bands = band_power[1:18]
-            noise_voice_bands = ref_noise[1:18]
-            band_snrs = voice_bands / noise_voice_bands
-            max_band_snr = float(np.max(band_snrs)) if len(band_snrs) else 1.0
-            mean_voice_snr = float(np.mean(band_snrs)) if len(band_snrs) else 1.0
-        else:
-            max_band_snr = 1.0
-            mean_voice_snr = 1.0
-
-        # Tonalidade / harmonicidade (forte em vogais, sustentações vocais e tons puros)
-        is_harmonic = (flatness < 0.32 and peak_ratio > 7.5) or (peak_ratio > 18.0)
-
-        # Energia DC pura ou sub-baixa sem conteúdo de ruído de banda alta também não é ruído aprendível
-        dc_dominant = float(power[0]) > total_energy * 4.0 and frame_rms > 0.02
-
-        # Detecta cliques isolados (salto súbito sobre o fundo + predominância aguda sem base harmônica vocal)
-        prev_total_band = float(np.sum(self._band_s_slow)) + 1e-12
-        curr_total_band = float(np.sum(band_power))
-        frame_peak = float(np.max(np.abs(self._frame_buf)))
-        crest_factor = frame_peak / max(frame_rms, 1e-12)
-        is_sudden_burst = (
-            (self._min_initialized and curr_total_band > prev_total_band * 3.0)
-            or (not self._min_initialized and crest_factor > 4.6)
+        total_energy = float(np.sum(ps[1:])) + 1e-12
+        dc_dominant = float(ps[0]) > total_energy * 4.0 and frame_rms > 0.02
+        is_strong_tonal_voice = dc_dominant or (
+            flatness < 0.18 and peak_ratio > 25.0 and frame_rms >= 0.015
         )
+
+        low_voice_energy = float(np.sum(ps[self._low_voice_mask]))
+        high_energy = float(np.sum(ps[self._high_mask])) if np.any(self._high_mask) else 0.0
+
+        # Clique impulsivo: salto brusco de energia aguda sobre fundo já conhecido, sem fala ativa
+        if self._history_count >= 4:
+            prev_band_total = float(np.sum(self._bark_filter @ self._S)) + 1e-12
+            curr_band_total = float(np.sum(band_ps))
+            is_sudden_burst = curr_band_total > prev_band_total * 3.0
+        else:
+            is_sudden_burst = False
+
         is_impulsive_click = (
             is_sudden_burst
             and high_energy > low_voice_energy * 1.35
-            and not is_harmonic
+            and not is_strong_tonal_voice
+            and self._p_frame < 0.35
             and self._speech_hangover == 0
-            and self._voiced_streak == 0
         )
 
-        # Critério robusto de presença vocal (independente de limite fixo em dB):
-        has_voice_snr = (
-            self._min_initialized
-            and not is_impulsive_click
-            and (max_band_snr > 4.2 or mean_voice_snr > 2.6)
-            and low_voice_share > 0.14
-        )
-        is_speech_like = (
-            dc_dominant
-            or (is_harmonic and frame_rms >= 0.008)
-            or (has_voice_snr and (is_harmonic or self._voiced_streak >= 1 or self._speech_hangover > 0))
-        )
+        is_vocal_frame = is_strong_tonal_voice or self._p_frame > 0.72
+        return is_strong_tonal_voice, is_vocal_frame, is_impulsive_click
 
-        # Atualiza contador de streak vocal (protege contra cliques de 1 frame = 10 ms)
-        if is_harmonic or (has_voice_snr and low_voice_share > 0.25):
-            self._voiced_streak = min(self._voiced_streak + 1, 20)
-        else:
-            self._voiced_streak = 0
-
-        if is_speech_like and not is_impulsive_click:
-            # Hangover de ~180 ms (18 quadros de 10 ms) preserva finais de sílabas e consoantes
-            self._speech_hangover = 18
-            target_prob = 1.0
-        elif self._speech_hangover > 0:
-            self._speech_hangover -= 1
-            target_prob = 0.72
-        else:
-            target_prob = 0.0
-
-        prob_coeff = 0.65 if target_prob > self._speech_prob else 0.22
-        self._speech_prob += prob_coeff * (target_prob - self._speech_prob)
-
-        return is_speech_like, is_impulsive_click, self._speech_prob
-
-    def _update_noise_profile(
+    def _update_noise_imcra(
         self,
-        power: np.ndarray,
-        band_power: np.ndarray,
-        frame_rms: float,
-        is_speech_like: bool,
+        ps: np.ndarray,
+        is_strong_tonal_voice: bool,
+        is_vocal_frame: bool,
         is_impulsive_click: bool,
     ) -> bool:
-        # Atualiza rastreador contínuo de mínimos espectrais (MCRA-style), nunca sobre fala forte
-        if not self._min_initialized:
-            if not is_speech_like and not is_impulsive_click:
-                self._band_s_fast[:] = band_power
-                self._band_s_slow[:] = band_power
-                self._band_min[:] = band_power
-                self._band_min_tmp[:] = band_power
-                self._min_initialized = True
+        """Estima o piso de ruído por bin usando IMCRA (S, Smin, Stmp) estilo SpeexDSP/OBS."""
+        # Suavização espectral entre bins vizinhos antes da estimativa de mínimo
+        self._padded_ps[1:-1] = ps
+        self._padded_ps[0] = ps[0]
+        self._padded_ps[-1] = ps[-1]
+        s_cur = (
+            0.15 * self._padded_ps[:-2]
+            + 0.70 * self._padded_ps[1:-1]
+            + 0.15 * self._padded_ps[2:]
+        ).astype(np.float32)
+
+        if self._history_count == 0:
+            if is_strong_tonal_voice or is_impulsive_click:
+                return False
+            self._S[:] = s_cur
+            self._Smin[:] = s_cur
+            self._Stmp[:] = s_cur
+            self._noise_power[:] = s_cur * 1.15
+            self._history_count = 1
+            self._min_count = 0
+            return True
+
+        self._S = 0.80 * self._S + 0.20 * s_cur
+
+        # Mínimo sempre acompanha quedas imediatas do ambiente
+        np.minimum(self._Smin, self._S, out=self._Smin)
+        if not is_vocal_frame and not is_impulsive_click:
+            np.minimum(self._Stmp, self._S, out=self._Stmp)
+            self._min_count += 1
+            if self._min_count >= 120:
+                self._Smin[:] = np.minimum(self._Stmp, self._Smin * 1.6 + 1e-12)
+                self._Stmp[:] = self._S
+                self._min_count = 0
+
+        if is_impulsive_click:
+            return True
+
+        # update_noise_prob estilo SpeexDSP: bins próximos do mínimo são ruído puro
+        is_noise_bin = (self._S <= 2.3 * self._Smin) | (ps <= self._noise_power)
+
+        if self._history_count < 18 and not is_vocal_frame:
+            beta_up = 1.0 / float(self._history_count + 1)
+            beta_down = beta_up
         else:
-            self._band_s_fast = 0.62 * self._band_s_fast + 0.38 * band_power
-            if not is_speech_like and not is_impulsive_click:
-                self._band_s_slow = 0.84 * self._band_s_slow + 0.16 * band_power
-                np.minimum(self._band_min, self._band_s_slow, out=self._band_min)
-                np.minimum(self._band_min_tmp, self._band_s_slow, out=self._band_min_tmp)
-            self._min_window_counter += 1
-            # A cada ~80 quadros (~0,8 s) renova a janela de mínimo para acompanhar mudanças de ambiente
-            if self._min_window_counter >= 80:
-                self._band_min[:] = np.maximum(self._band_min_tmp, self._band_min * 0.5)
-                self._band_min_tmp[:] = self._band_s_slow
-                self._min_window_counter = 0
+            beta_up = 0.035 if not is_vocal_frame else 0.015
+            beta_down = 0.075
 
-        # Não aprende fala nem cliques transitórios como perfil de ruído de fundo
-        if is_speech_like or is_impulsive_click:
-            return self._history_count >= 12
+        target_psd = ps * 1.15
+        down_mask = ps < self._noise_power
+        if np.any(down_mask):
+            self._noise_power[down_mask] += beta_down * (
+                target_psd[down_mask] - self._noise_power[down_mask]
+            )
 
-        # Se ainda não há ruído de fundo estável, só evita aprender sinais muito fortes com característica tonal
-        snr_over_min = (
-            float(np.median(band_power / np.maximum(self._band_min, 1e-12)))
-            if self._min_initialized
-            else 1.0
-        )
-        if frame_rms >= 10.0 ** (-42.0 / 20.0) and snr_over_min > 3.5:
-            return self._history_count >= 12
+        up_mask = (~down_mask) & is_noise_bin
+        if is_vocal_frame:
+            up_mask &= self._S <= 1.75 * self._Smin
+        if np.any(up_mask):
+            self._noise_power[up_mask] += beta_up * (
+                target_psd[up_mask] - self._noise_power[up_mask]
+            )
 
-        self._history[self._history_index] = power
-        self._history_index = (self._history_index + 1) % len(self._history)
-        self._history_count = min(self._history_count + 1, len(self._history))
-        self._frames_since_profile += 1
+        if not is_vocal_frame:
+            self._history_count = min(self._history_count + 1, 1_000_000)
 
-        if self._history_count == 1:
-            self._noise_power[:] = power * 1.25
-            self._noise_band[:] = band_power * 1.25
-        elif self._history_count >= 12 and self._frames_since_profile >= 3:
-            profile = self._history[:self._history_count]
-            median_psd = np.median(profile, axis=0).astype(np.float32) * 1.38
-            if np.any(self._noise_power > 0):
-                self._noise_power = 0.65 * self._noise_power + 0.35 * median_psd
-            else:
-                self._noise_power = median_psd
-            band_est = (self._erb_filter @ self._noise_power).astype(np.float32)
-            # Bias compensation leve sobre mínimo contínuo protege contra queda lenta de piso
-            if self._min_initialized:
-                band_est = np.maximum(band_est, self._band_min * 1.25)
-            self._noise_band = band_est
-            self._frames_since_profile = 0
-        elif self._history_count >= 2:
-            self._noise_power = 0.80 * self._noise_power + 0.20 * (power * 1.25)
-            self._noise_band = (self._erb_filter @ self._noise_power).astype(np.float32)
-
-        return self._history_count >= 12
+        return True
 
     def _process_frame(self, block: np.ndarray) -> np.ndarray:
         self._frame_buf[:self.hop_samples] = self._previous_input
@@ -365,98 +312,112 @@ class StreamingNoiseSuppressor:
 
         np.multiply(self._frame_buf, self.window, out=self._windowed_frame)
         spectrum = np.fft.rfft(self._windowed_frame, n=self.fft_size)
-        power = (spectrum.real * spectrum.real + spectrum.imag * spectrum.imag).astype(np.float32)
-        band_power = (self._erb_filter @ power).astype(np.float32)
+        ps = (spectrum.real * spectrum.real + spectrum.imag * spectrum.imag).astype(np.float32)
+        band_ps = (self._bark_filter @ ps).astype(np.float32)
         frame_rms = float(np.sqrt(np.mean(self._frame_buf * self._frame_buf) + 1e-12))
 
-        is_speech_like, is_impulsive_click, speech_prob = self._analyze_speech_features(
-            power, band_power, frame_rms
+        is_strong_tonal_voice, is_vocal_frame, is_impulsive_click = self._analyze_frame(
+            ps, band_ps, frame_rms
         )
-        profile_ready = self._update_noise_profile(
-            power, band_power, frame_rms, is_speech_like, is_impulsive_click
+        profile_ready = self._update_noise_imcra(
+            ps, is_strong_tonal_voice, is_vocal_frame, is_impulsive_click
         )
 
         if profile_ready:
-            oversubtraction, min_gain, vad_floor, bin_blend = self._STRENGTH[self.level]
-            noise_b = np.maximum(self._noise_band, 1e-12)
+            over_sub, suppress_db, bark_weight, click_cap = self._STRENGTH[self.level]
+            gain_floor = float(10.0 ** (suppress_db / 20.0))
 
-            # SNR a posteriori por banda ERB
-            gamma = np.maximum(band_power / (noise_b * oversubtraction), 1e-4)
+            noise_eff = np.maximum(self._noise_power * over_sub, 1e-12)
+            band_noise = np.maximum((self._bark_filter @ noise_eff).astype(np.float32), 1e-12)
 
-            # Estimador Decision-Directed de SNR a priori (Ephraim-Malah): elimina ruído musical
-            prev_clean_snr = (
-                (self._prev_band_gain * self._prev_band_gain)
-                * self._prev_band_power
-                / noise_b
-            )
-            alpha_dd = 0.94
-            xi = np.maximum(
-                alpha_dd * prev_clean_snr + (1.0 - alpha_dd) * np.maximum(gamma - 1.0, 0.0),
+            # 1. Estágio em 24 bandas Bark (Decision-Directed a priori SNR + Pframe estilo SpeexDSP)
+            band_post = np.clip(band_ps / band_noise - 1.0, 0.0, 100.0)
+            band_prior = np.maximum(
+                0.86 * (self._old_band_ps / band_noise) + 0.14 * band_post,
                 1e-4,
             )
+            self._band_zeta = (0.70 * self._band_zeta + 0.30 * band_prior).astype(np.float32)
 
-            # Ganho MMSE-LSA (Log-Spectral Amplitude) em escala perceptual ERB
-            nu = (xi / (1.0 + xi)) * gamma
-            e1 = _exp1_approx(nu)
-            g_lsa = (xi / (1.0 + xi)) * np.exp(0.5 * np.minimum(e1, 14.0))
+            if not is_impulsive_click:
+                voice_zeta = self._band_zeta[self._voice_band_mask]
+                mean_zeta = float(np.mean(voice_zeta))
+                max_zeta = float(np.max(voice_zeta))
+                speech_score = 0.45 * float(np.log1p(mean_zeta * 2.0)) + 0.55 * float(np.log1p(max_zeta * 0.8))
+                raw_p_frame = float(np.clip((speech_score - 0.30) / 1.15, 0.02, 0.995))
 
-            # Probabilidade espectral local de presença de fala (OM-LSA)
-            spp_band = 1.0 / (1.0 + (1.0 + xi) * np.exp(-np.minimum(nu, 30.0)) * 1.15)
-            band_gain = spp_band * g_lsa + (1.0 - spp_band) * min_gain
+                if raw_p_frame > 0.52:
+                    self._speech_hangover = 10  # ~100 ms preserva terminações suaves sem alongar ruído
+                elif self._speech_hangover > 0:
+                    self._speech_hangover -= 1
+                    raw_p_frame = max(raw_p_frame, 0.55)
 
-            # Proteção extra contra cliques e ruído residual fora de segmentos vocais
+                p_coeff = 0.78 if raw_p_frame > self._p_frame else 0.28
+                self._p_frame += p_coeff * (raw_p_frame - self._p_frame)
+
+            q_local = np.clip(
+                0.95 - 0.85 * self._p_frame * np.minimum(self._band_zeta / 1.5, 1.0),
+                0.05,
+                0.98,
+            ).astype(np.float32)
+
+            nu_b = (band_prior / (1.0 + band_prior)) * (1.0 + band_post)
+            e1_b = _exp1_approx(nu_b)
+            gh1_b = np.minimum((band_prior / (1.0 + band_prior)) * np.exp(0.5 * np.minimum(e1_b, 14.0)), 1.0)
+            p_band = 1.0 / (
+                1.0 + (q_local / (1.0 - q_local)) * (1.0 + band_prior) * np.exp(-np.minimum(nu_b, 25.0))
+            )
+            band_gain = ((gh1_b ** p_band) * (gain_floor ** (1.0 - p_band))).astype(np.float32)
+
+            # 2. Refinamento por bin FFT (remove zumbidos tonais sem gerar ruído musical)
+            bin_post = np.clip(ps / noise_eff - 1.0, 0.0, 100.0)
+            bin_prior = np.maximum(
+                0.90 * (self._old_ps / noise_eff) + 0.10 * bin_post,
+                1e-4,
+            )
+            nu_k = (bin_prior / (1.0 + bin_prior)) * (1.0 + bin_post)
+            e1_k = _exp1_approx(nu_k)
+            gh1_k = np.minimum((bin_prior / (1.0 + bin_prior)) * np.exp(0.5 * np.minimum(e1_k, 14.0)), 1.0)
+            p_bin_prior = np.clip((self._bark_synth @ p_band).astype(np.float32), 0.02, 0.99)
+            q_k = 1.0 - p_bin_prior
+            p_k = 1.0 / (
+                1.0 + (q_k / (1.0 - q_k)) * (1.0 + bin_prior) * np.exp(-np.minimum(nu_k, 25.0))
+            )
+            bin_gain = ((gh1_k ** p_k) * (gain_floor ** (1.0 - p_k))).astype(np.float32)
+
+            bark_to_bin = (self._bark_synth @ band_gain).astype(np.float32)
+            target_gain = bark_weight * bark_to_bin + (1.0 - bark_weight) * bin_gain
+
             if is_impulsive_click:
-                band_gain = np.minimum(band_gain, min_gain * 1.6)
-                local_blend = 0.0
-            else:
-                vad_ceiling = vad_floor + (1.0 - vad_floor) * speech_prob
-                band_gain = np.minimum(
-                    band_gain,
-                    np.maximum(vad_ceiling, spp_band * 0.85 + vad_ceiling * 0.15),
-                )
-                # Reduz blend por bin durante fala ativa para manter timbre vocal 100% natural
-                local_blend = bin_blend * (1.0 - 0.55 * speech_prob)
+                target_gain = np.minimum(target_gain, max(gain_floor, click_cap))
 
-            band_gain = np.clip(band_gain, min_gain, 1.0).astype(np.float32)
-
-            self._prev_band_gain[:] = band_gain
-            self._prev_band_power[:] = band_power
-
-            # Mapeia ganhos ERB suaves de volta aos bins FFT
-            erb_bin_gain = (self._erb_interp @ band_gain).astype(np.float32)
-
-            # Refinamento estreito por bin para limpar zumbidos tonais de ventoinha/fonte
-            min_sq = min_gain * min_gain
-            bin_sq = np.maximum(
-                power - (oversubtraction * 0.85) * self._noise_power,
-                min_sq * power,
-            ) / (power + 1e-12)
-            bin_wiener = np.sqrt(np.clip(bin_sq, min_sq, 1.0)).astype(np.float32)
-
-            target_gain = (1.0 - local_blend) * erb_bin_gain + local_blend * bin_wiener
-
-            # Suavização leve entre bins vizinhos
+            # Suavização espectral leve entre bins vizinhos
             self._padded_gain[1:-1] = target_gain
             self._padded_gain[0] = target_gain[0]
             self._padded_gain[-1] = target_gain[-1]
             target_gain = (
-                self._padded_gain[:-2] * 0.15
-                + self._padded_gain[1:-1] * 0.70
-                + self._padded_gain[2:] * 0.15
+                self._padded_gain[:-2] * 0.12
+                + self._padded_gain[1:-1] * 0.76
+                + self._padded_gain[2:] * 0.12
             )
 
-            # Atenuação suave de rumble/hum sub-68 Hz (sem afetar DC bin 0)
+            # Atenuação de rumble sub-65 Hz sem tocar no bin DC (0 Hz)
             if np.any(self._rumble_mask):
-                rumble_atten = max(min_gain, 0.35 * (0.35 + 0.65 * speech_prob))
-                target_gain[self._rumble_mask] = np.minimum(target_gain[self._rumble_mask], rumble_atten)
+                rumble_cap = max(gain_floor, 0.25 * (0.20 + 0.80 * self._p_frame))
+                target_gain[self._rumble_mask] = np.minimum(target_gain[self._rumble_mask], rumble_cap)
 
-            target_gain = np.clip(target_gain, min_gain, 1.0).astype(np.float32)
-            smoothing = np.where(target_gain > self._gain, 0.78, 0.28).astype(np.float32)
+            target_gain = np.clip(target_gain, gain_floor, 1.0).astype(np.float32)
+            smoothing = np.where(target_gain > self._gain, 0.82, 0.35).astype(np.float32)
             self._gain += smoothing * (target_gain - self._gain)
+
+            # Atualiza memória de energia limpa para o próximo quadro (0.2 / 0.8 estilo SpeexDSP)
+            self._old_band_ps = (0.20 * self._old_band_ps + 0.80 * (band_gain * band_gain) * band_ps).astype(
+                np.float32
+            )
+            self._old_ps = (0.20 * self._old_ps + 0.80 * (self._gain * self._gain) * ps).astype(np.float32)
         else:
-            self._prev_band_gain.fill(1.0)
-            self._prev_band_power[:] = band_power
-            self._gain += 0.78 * (1.0 - self._gain)
+            self._old_band_ps = (0.20 * self._old_band_ps + 0.80 * band_ps).astype(np.float32)
+            self._old_ps = (0.20 * self._old_ps + 0.80 * ps).astype(np.float32)
+            self._gain += 0.82 * (1.0 - self._gain)
 
         filtered = np.fft.irfft(spectrum * self._gain, n=self.fft_size)[:self.frame_samples]
         filtered = (filtered * self.window).astype(np.float32)

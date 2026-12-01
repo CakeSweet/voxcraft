@@ -210,6 +210,49 @@ class NoiseSuppressionParameterTests(unittest.TestCase):
         ])
         self.assertLess(float(np.max(np.abs(click_out))), 0.06)
 
+    def test_reduces_hum_plus_broadband_noise_and_runs_strictly_before_voice_modifiers(self):
+        sample_rate = 48_000
+        rng = np.random.default_rng(108)
+        t = np.arange(sample_rate, dtype=np.float32) / sample_rate
+        hum_and_hiss = (
+            0.015 * np.sin(2 * np.pi * 60.0 * t)
+            + 0.008 * np.sin(2 * np.pi * 120.0 * t)
+            + rng.normal(0.0, 0.012, sample_rate)
+        ).astype(np.float32)
+
+        suppressor = dsp_engine.StreamingNoiseSuppressor(sample_rate, level=2)
+        cleaned = np.concatenate([
+            suppressor.process(hum_and_hiss[i:i + 480])
+            for i in range(0, len(hum_and_hiss), 480)
+        ])
+        in_rms = float(np.sqrt(np.mean(hum_and_hiss[24_000:] ** 2)))
+        out_rms = float(np.sqrt(np.mean(cleaned[24_000:] ** 2)))
+        self.assertLess(out_rms, in_rms * 0.35)
+
+        engine = dsp_engine.RealTimeDSPEngine(sample_rate)
+        params = engine.params.copy()
+        params.noise_suppression_enabled = True
+        params.pitch_enabled = True
+        params.pitch_semitones = -4.0
+        engine.update_params(params)
+
+        call_order = []
+        orig_ns = engine._noise_suppressor.process
+        orig_pitch = engine._process_pitch_shift
+
+        def wrapped_ns(samples):
+            call_order.append("noise_suppressor")
+            return orig_ns(samples)
+
+        def wrapped_pitch(samples, semitones):
+            call_order.append("pitch_shift")
+            return orig_pitch(samples, semitones)
+
+        engine._noise_suppressor.process = wrapped_ns
+        engine._process_pitch_shift = wrapped_pitch
+        engine.process(np.zeros(480, dtype=np.float32))
+        self.assertEqual(call_order, ["noise_suppressor", "pitch_shift"])
+
 
 
 class NoiseGateTests(unittest.TestCase):

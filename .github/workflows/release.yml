@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publicar release no GitHub (atualiza a versão automaticamente se já existir)"
+        description: "Publicar release no GitHub"
         type: boolean
         default: true
 
@@ -25,16 +25,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: resolver versão da release
+      - name: validar e resolver versão da release
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish }}" = "true" ]; then
-            python scripts/release.py next
+            python scripts/release.py check --ensure-new
           else
-            python scripts/release.py next --keep-configured
+            python scripts/release.py check
           fi
+          python scripts/release.py next --keep-configured
 
   build:
     name: ${{ matrix.label }}
@@ -59,10 +60,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: aplicar e conferir versão (${{ needs.prepare.outputs.tag }})
-        run: |
-          python scripts/release.py apply "${{ needs.prepare.outputs.version }}"
-          python scripts/release.py check
+      - name: conferir versão (${{ needs.prepare.outputs.tag }})
+        run: python scripts/release.py check
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -112,9 +111,7 @@ jobs:
           path: build/artifacts
       - name: preparar instaladores e latest.json (${{ needs.prepare.outputs.tag }})
         id: stage
-        run: |
-          python scripts/release.py apply "${{ needs.prepare.outputs.version }}"
-          python scripts/release.py stage build/artifacts build/release
+        run: python scripts/release.py stage build/artifacts build/release
       - name: publicar no github releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -123,21 +120,4 @@ jobs:
             gh release create "${{ steps.stage.outputs.tag }}" --verify-tag --generate-notes --latest build/release/*
           else
             gh release create "${{ steps.stage.outputs.tag }}" --target "${{ github.sha }}" --generate-notes --latest build/release/*
-          fi
-      - name: sincronizar versão no repositório
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          git reset --hard
-          git fetch origin "${{ github.ref_name }}"
-          git checkout -B "${{ github.ref_name }}" "origin/${{ github.ref_name }}"
-          python scripts/release.py apply "${{ needs.prepare.outputs.version }}" --only-if-newer
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add internal/core/src/__init__.py internal/client/package.json internal/client/src-back/Cargo.toml internal/client/src-back/tauri.conf.json docs/app.js docs/index.html
-            for f in internal/client/package-lock.json internal/client/src-back/Cargo.lock; do
-              [ -f "$f" ] && git add "$f"
-            done
-            git commit -m "chore: atualizar versão para ${{ needs.prepare.outputs.tag }} [skip ci]"
-            git push origin "HEAD:${{ github.ref_name }}" || echo "::warning::Não foi possível enviar o bump de versão para ${{ github.ref_name }}."
           fi
