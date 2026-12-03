@@ -163,6 +163,7 @@ class VoxCraftCore:
                 "connected": True,
                 "version": APP_VERSION,
                 "message": "Core Python conectado; motor DSP pronto (áudio parado).",
+                "accelerator": self.engine._compute_backend.info.to_dict(),
             }
         if method == "list_devices":
             return self._devices()

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setupHotkeyFeedback } from "./hotkey-feedback.js";
+import { setupCustomScrollbars } from "./scrollbar.js";
 import { setupUpdater } from "./updates.js";
 import { setupWindowControls } from "./window-controls.js";
 
@@ -22,6 +23,8 @@ const TEXT = {
         dynamics_section: "Dinâmica & Ganho", input_gain: "Ganho de Entrada",
         noise_suppression: "Supressão de Ruído",
         noise_suppression_level: "Intensidade da Supressão",
+        echo_cancellation: "Cancelamento de Eco",
+        echo_cancellation_level: "Intensidade do Cancelamento de Eco",
         suppression_level_0: "Leve", suppression_level_1: "Moderada",
         suppression_level_2: "Forte", suppression_level_3: "Máxima",
         gate_thresh: "Limite do Noise Gate",
@@ -112,6 +115,8 @@ const TEXT = {
         dynamics_section: "Dynamics & Gain", input_gain: "Input Gain",
         noise_suppression: "Noise Suppression",
         noise_suppression_level: "Suppression strength",
+        echo_cancellation: "Echo Cancellation",
+        echo_cancellation_level: "Echo cancellation strength",
         suppression_level_0: "Light", suppression_level_1: "Moderate",
         suppression_level_2: "Strong", suppression_level_3: "Maximum",
         gate_thresh: "Noise Gate threshold",
@@ -202,6 +207,8 @@ const TEXT = {
         dynamics_section: "Dinámica y Ganancia", input_gain: "Ganancia de Entrada",
         noise_suppression: "Supresión de Ruido",
         noise_suppression_level: "Intensidad de supresión",
+        echo_cancellation: "Cancelación de Eco",
+        echo_cancellation_level: "Intensidad de cancelación de eco",
         suppression_level_0: "Leve", suppression_level_1: "Moderada",
         suppression_level_2: "Fuerte", suppression_level_3: "Máxima",
         gate_thresh: "Umbral del Noise Gate",
@@ -280,6 +287,7 @@ const TEXT = {
 
 const PARAMS_DEFAULT = {
     bypass: false, input_gain_db: 0, output_gain_db: 0,
+    echo_cancellation_enabled: true, echo_cancellation_level: 2,
     noise_suppression_enabled: true, noise_suppression_level: 2, gate_threshold_db: -44,
     comp_enabled: true, comp_threshold_db: -18, pitch_enabled: false, pitch_semitones: 0, pitch_cents: 0,
     pitch_mix: 1, freq_shift_enabled: false, freq_shift_hz: 0, freq_shift_mix: 1, vocoder_enabled: false,
@@ -441,6 +449,7 @@ const TAB_DEFS = [
 ];
 
 const MIXER_MODULES = [
+    ["echo_cancellation_enabled", "echo_cancellation"],
     ["noise_suppression_enabled", "noise_suppression"],
     ["pitch_enabled", "pitch_shift"], ["freq_shift_enabled", "freq_shift"],
     ["vocoder_enabled", "vocoder"], ["eq_enabled", "equalizer"],
@@ -792,6 +801,17 @@ function updateBypassButton() {
     button.setAttribute("aria-pressed", String(enabled));
 }
 
+function syncToggleSliderCards() {
+    document.querySelectorAll(".slider-card.has-toggle").forEach((card) => {
+        const checkbox = card.querySelector('input[type="checkbox"]');
+        const range = card.querySelector('input[type="range"]');
+        if (!checkbox || !range) return;
+        const off = !checkbox.checked;
+        card.classList.toggle("is-off", off);
+        range.disabled = off;
+    });
+}
+
 function renderControlValues() {
     document.querySelectorAll("[data-param]").forEach((control) => {
         const key = control.dataset.param;
@@ -810,6 +830,7 @@ function renderControlValues() {
         if (control.id === "gate-threshold-range") updateGateRangeDescription(control);
         else updateSliderValue(control);
     });
+    syncToggleSliderCards();
     updateBypassButton();
     drawEqCurve();
 }
@@ -823,7 +844,10 @@ function updateSliderValue(input) {
     const output = input.closest(".slider-card, .vertical-band")?.querySelector("output");
     if (!output) return;
     const value = Number(input.value);
-    if (input.dataset.param === "noise_suppression_level") {
+    if (
+        input.dataset.param === "noise_suppression_level"
+        || input.dataset.param === "echo_cancellation_level"
+    ) {
         output.textContent = t(`suppression_level_${value}`);
         return;
     }
@@ -887,6 +911,10 @@ function createSwitch(param, labelKey, options = {}) {
         if (param === "echo_enabled" && !input.checked && !hotkeyDown && hotkeyReleaseTimer !== null) {
             releaseHeldHotkey(true);
         }
+        document.querySelectorAll(`input[type="checkbox"][data-param="${param}"]`).forEach((peer) => {
+            if (peer !== input) peer.checked = input.checked;
+        });
+        syncToggleSliderCards();
         scheduleParameterUpdate(param, input.checked);
         if (param.startsWith("eq_")) drawEqCurve();
     });
@@ -899,6 +927,40 @@ function createSwitch(param, labelKey, options = {}) {
     text.textContent = t(labelKey);
     label.append(input, track, text);
     return label;
+}
+
+function createToggleSlider(toggleParam, toggleLabelKey, control) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "slider-card has-toggle";
+
+    const head = document.createElement("div");
+    head.className = "slider-head";
+    const toggle = createSwitch(toggleParam, toggleLabelKey, { className: "slider-toggle" });
+    const value = document.createElement("output");
+    value.className = "slider-value";
+    head.append(toggle, value);
+
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(control.min);
+    input.max = String(control.max);
+    input.step = String(control.step);
+    input.value = String(PARAMS_DEFAULT[control.param] / control.factor);
+    input.dataset.param = control.param;
+    input.dataset.default = String(PARAMS_DEFAULT[control.param]);
+    input.dataset.factor = String(control.factor);
+    input.dataset.unit = control.unit;
+    input.dataset.integer = String(control.integer);
+    input.setAttribute("aria-label", t(control.label));
+    input.addEventListener("input", () => {
+        updateSliderValue(input);
+        let raw = Number(input.value);
+        if (control.integer) raw = Math.round(raw);
+        scheduleParameterUpdate(control.param, raw * control.factor);
+    });
+    wrapper.append(head, input);
+    updateSliderValue(input);
+    return wrapper;
 }
 
 function createSlider(control, options = {}) {
@@ -3046,9 +3108,16 @@ function buildDynamicsControls() {
     const container = document.querySelector("#dynamics-controls");
     container.append(
         createSlider(slider("input_gain_db", "input_gain", -18, 24, 0.5, "dB")),
-        createSlider(slider(
-            "noise_suppression_level", "noise_suppression_level", 0, 3, 1, "", 1, true,
-        )),
+        createToggleSlider(
+            "noise_suppression_enabled",
+            "noise_suppression",
+            slider("noise_suppression_level", "noise_suppression_level", 0, 3, 1, "", 1, true),
+        ),
+        createToggleSlider(
+            "echo_cancellation_enabled",
+            "echo_cancellation",
+            slider("echo_cancellation_level", "echo_cancellation_level", 0, 3, 1, "", 1, true),
+        ),
         createSlider(slider("comp_threshold_db", "comp_thresh", -36, -4, 0.5, "dB")),
         createSlider(slider("output_gain_db", "output_vol", -24, 30, 0.5, "dB")),
     );
@@ -3284,7 +3353,7 @@ async function connectCore() {
             let value = saved.params?.[key];
             if (typeof value !== typeof fallback) return [];
             if (typeof value === "number" && !Number.isFinite(value)) return [];
-            if (key === "noise_suppression_level") {
+            if (key === "noise_suppression_level" || key === "echo_cancellation_level") {
                 const rounded = Math.round(value);
                 value = Math.max(0, Math.min(3, rounded));
             } else if (key === "echo_linger_ms") {
@@ -3410,6 +3479,7 @@ export function initializeStudio() {
     setupHotkey();
     updateBypassButton();
     setupUpdater();
+    setupCustomScrollbars();
 
     const redrawVisibleCanvases = () => {
         waveformDirty = true;

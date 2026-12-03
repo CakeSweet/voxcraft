@@ -334,6 +334,7 @@ class AudioRouter:
         self._in_stream = None
         self._out_stream = None
         self._mon_stream = None
+        self._ref_stream = None
         self._bridge_fifo = _SampleFifo(max_samples=16384)
         self._mon_fifo = _SampleFifo(max_samples=16384)
         self.monitor_enabled = False
@@ -753,11 +754,95 @@ class AudioRouter:
         if self.monitor_enabled:
             mon_chunk = _resample_linear(processed, src_sr, self.active_mon_sr)
             self._mon_fifo.push(mon_chunk)
+            if self._ref_stream is None and hasattr(self.dsp, "push_echo_reference"):
+                self.dsp.push_echo_reference(processed, sample_rate=src_sr)
         elif self.soundpad_monitor_enabled and self._mon_stream is not None:
             sp_chunk = getattr(self.dsp, "last_soundpad_chunk", None)
             if sp_chunk is not None and len(sp_chunk) == len(processed):
                 mon_chunk = _resample_linear(sp_chunk, src_sr, self.active_mon_sr)
                 self._mon_fifo.push(mon_chunk)
+                if self._ref_stream is None and hasattr(self.dsp, "push_echo_reference"):
+                    self.dsp.push_echo_reference(sp_chunk, sample_rate=src_sr)
+
+    def _start_echo_reference_unlocked(self, in_idx: int, out_idx: int, target_sr: int, blocksize: int) -> None:
+        """Captura opcionalmente o loopback da saída padrão do sistema como referência far-end para o AEC."""
+        if self._ref_stream is not None or not hasattr(self.dsp, "push_echo_reference"):
+            return
+        try:
+            ref_idx: int | None = None
+            extra_settings = None
+            if sys.platform.startswith("linux"):
+                default_sink = _run_pactl(["get-default-sink"]).stdout.strip()
+                if not default_sink or _is_cable_input_name(default_sink):
+                    return
+                monitor_name = f"{default_sink}.monitor"
+                endpoints = _linux_sound_endpoints("sources") or []
+                desc_names = {monitor_name.casefold()}
+                for ep in endpoints:
+                    if ep.get("name") == monitor_name:
+                        desc = ep.get("description")
+                        if isinstance(desc, str) and desc.strip():
+                            desc_names.add(desc.strip().casefold())
+                        break
+                for idx, dev in enumerate(sd.query_devices()):
+                    if idx in (in_idx, out_idx) or int(dev.get("max_input_channels", 0)) <= 0:
+                        continue
+                    dev_name = str(dev.get("name", "")).strip().casefold()
+                    if dev_name in desc_names:
+                        ref_idx = idx
+                        break
+            elif sys.platform == "win32":
+                wasapi_cls = getattr(sd, "WasapiSettings", None)
+                if wasapi_cls is None:
+                    return
+                try:
+                    extra_settings = wasapi_cls(loopback=True)
+                except TypeError:
+                    return
+                default_out = self._default_monitor_index()
+                if default_out is not None and default_out not in (in_idx, out_idx):
+                    if not self.is_virtual_output(default_out):
+                        ref_idx = default_out
+
+            if ref_idx is None:
+                return
+
+            ref_info = sd.query_devices(ref_idx)
+            ref_sr = int(round(float(ref_info.get("default_samplerate", target_sr) or target_sr)))
+            max_ch = int(ref_info.get("max_input_channels", 0))
+            if max_ch <= 0 and extra_settings is not None:
+                max_ch = int(ref_info.get("max_output_channels", 1))
+            ref_ch = 2 if max_ch >= 2 else 1
+
+            def ref_cb(indata, frames, time_info, status, _ref_sr=ref_sr):
+                if indata.ndim > 1 and indata.shape[1] > 1:
+                    mono = np.mean(indata, axis=1, dtype=np.float32)
+                else:
+                    mono = indata[:, 0] if indata.ndim > 1 else indata
+                self.dsp.push_echo_reference(mono, sample_rate=_ref_sr)
+
+            kwargs: dict[str, Any] = {
+                "device": ref_idx,
+                "samplerate": ref_sr,
+                "blocksize": blocksize if blocksize > 0 else 0,
+                "channels": ref_ch,
+                "dtype": "float32",
+                "latency": "low",
+                "callback": ref_cb,
+            }
+            if extra_settings is not None:
+                kwargs["extra_settings"] = extra_settings
+
+            stream = sd.InputStream(**kwargs)
+            stream.start()
+            self._ref_stream = stream
+        except Exception:
+            if self._ref_stream is not None:
+                try:
+                    self._ref_stream.close()
+                except Exception:
+                    pass
+                self._ref_stream = None
 
     def _ensure_soundpad_monitor_unlocked(self, sr: int, blocksize: int, out_idx: int | None) -> None:
         if not self.soundpad_monitor_enabled or self._mon_stream is not None:
@@ -795,6 +880,7 @@ class AudioRouter:
                 message += f" | Monitor off: {error}"
         elif self.soundpad_monitor_enabled:
             self._ensure_soundpad_monitor_unlocked(monitor_sr, blocksize, out_idx)
+        self._start_echo_reference_unlocked(in_idx, out_idx, monitor_sr, blocksize)
         return True, message
 
     @staticmethod
@@ -1173,11 +1259,12 @@ class AudioRouter:
 
     def _stop_unlocked(self):
         self.running = False
-        streams = (self._stream, self._in_stream, self._out_stream, self._mon_stream)
+        streams = (self._stream, self._in_stream, self._out_stream, self._mon_stream, self._ref_stream)
         self._stream = None
         self._in_stream = None
         self._out_stream = None
         self._mon_stream = None
+        self._ref_stream = None
         for s in streams:
             if s is not None:
                 try:

@@ -3,6 +3,8 @@ import math
 import threading
 import numpy as np
 from scipy import signal
+from .compute_backend import ComputeBackend
+from .echo_canceller import AcousticEchoCanceller
 from .noise_suppressor import StreamingNoiseSuppressor
 
 
@@ -13,9 +15,11 @@ class DSPParams:
     input_gain_db: float = 0.0
     output_gain_db: float = 0.0
 
-    # Supressão de ruído e compressor
+    # Cancelamento de eco, supressão de ruído e compressor (Dinâmica global)
+    echo_cancellation_enabled: bool = True
+    echo_cancellation_level: int = 2  # Cancelamento de eco acústico + sala: 0–3
     noise_suppression_enabled: bool = True
-    noise_suppression_level: int = 2  # Supressão espectral Python: 0–3
+    noise_suppression_level: int = 2  # Tratamento e supressão espectral: 0–3
     gate_threshold_db: float = -44.0
     comp_enabled: bool = True
     comp_threshold_db: float = -18.0
@@ -107,6 +111,11 @@ class DSPParams:
     reverb_mix: float = 0.3
 
     def __post_init__(self):
+        if (
+            type(self.echo_cancellation_level) is not int
+            or self.echo_cancellation_level not in range(4)
+        ):
+            raise ValueError("O nível do cancelamento de eco precisa estar entre 0 e 3.")
         if (
             type(self.noise_suppression_level) is not int
             or self.noise_suppression_level not in range(4)
@@ -296,6 +305,7 @@ class RealTimeDSPEngine:
         self.last_waveform = np.zeros(256, dtype=np.float32)
         self._ramp_f64 = np.arange(2048, dtype=np.float64)
 
+        self._compute_backend = ComputeBackend.get_default()
         self._pending_clear = False
         self._soundpad_clips_base: dict[str, np.ndarray] = {}
         self._soundpad_clips: dict[str, np.ndarray] = {}
@@ -424,15 +434,27 @@ class RealTimeDSPEngine:
                 }
                 self._soundpad_active.clear()
 
+    def push_echo_reference(self, samples: np.ndarray, sample_rate: float | None = None) -> None:
+        """Alimenta referência far-end (monitor/loopback) para o AEC sem disputar self._lock."""
+        aec = getattr(self, "_echo_canceller", None)
+        if aec is not None:
+            aec.push_reference(samples, sample_rate=sample_rate)
+
     def update_params(self, new_params: DSPParams):
         with self._lock:
             prev_bypass = bool(self.params.bypass)
+            prev_echo_cancel_enabled = bool(self.params.echo_cancellation_enabled)
+            prev_echo_cancel_level = self.params.echo_cancellation_level
             prev_noise_suppression_enabled = bool(self.params.noise_suppression_enabled)
             prev_noise_suppression_level = self.params.noise_suppression_level
             self.params = new_params.copy()
             self._eq_dirty = True
             if bool(self.params.bypass) != prev_bypass:
                 self._pending_clear = True
+            if self.params.echo_cancellation_level != prev_echo_cancel_level:
+                self._echo_canceller.set_level(self.params.echo_cancellation_level)
+            if bool(self.params.echo_cancellation_enabled) != prev_echo_cancel_enabled:
+                self._echo_canceller.reset()
             if self.params.noise_suppression_level != prev_noise_suppression_level:
                 self._noise_suppressor.set_level(self.params.noise_suppression_level)
             if bool(self.params.noise_suppression_enabled) != prev_noise_suppression_enabled:
@@ -444,8 +466,15 @@ class RealTimeDSPEngine:
 
     def _init_states(self):
         sr = self.sr
+        self._echo_canceller = AcousticEchoCanceller(
+            sr,
+            level=self.params.echo_cancellation_level,
+            backend=self._compute_backend,
+        )
         self._noise_suppressor = StreamingNoiseSuppressor(
-            sr, level=self.params.noise_suppression_level
+            sr,
+            level=self.params.noise_suppression_level,
+            backend=self._compute_backend,
         )
 
         # Noise Gate
@@ -546,6 +575,7 @@ class RealTimeDSPEngine:
         self._was_echo_enabled = bool(self.params.echo_enabled)
 
     def _clear_effect_buffers_unlocked(self):
+        self._echo_canceller.reset()
         self._noise_suppressor.reset()
         self._gate_gain = 1.0
         self._gate_hold_counter = 0
@@ -652,7 +682,11 @@ class RealTimeDSPEngine:
     def _process_chain_unlocked(self, x: np.ndarray, p: DSPParams) -> np.ndarray:
         n = len(x)
 
-        # 1. Supressão de ruído aplicada exclusivamente na voz raiz, antes de qualquer modificador.
+        # 0. Cancelamento de eco acústico (AEC + derreverberação de sala) na voz raiz, antes dos filtros.
+        if p.echo_cancellation_enabled:
+            x = self._echo_canceller.process(x)
+
+        # 1. Tratamento e supressão de ruído aplicada exclusivamente na voz raiz, antes de qualquer modificador.
         if p.noise_suppression_enabled:
             x = self._noise_suppressor.process(x)
 
