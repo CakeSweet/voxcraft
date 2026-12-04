@@ -253,6 +253,44 @@ class NoiseSuppressionParameterTests(unittest.TestCase):
         engine.process(np.zeros(480, dtype=np.float32))
         self.assertEqual(call_order, ["noise_suppressor", "pitch_shift"])
 
+    def test_suppressor_and_aec_run_during_bypass_and_keep_state_on_toggle(self):
+        sample_rate = 48_000
+        engine = dsp_engine.RealTimeDSPEngine(sample_rate)
+        params = engine.params.copy()
+        params.bypass = True
+        params.noise_suppression_enabled = True
+        params.noise_suppression_level = 3
+        params.echo_cancellation_enabled = True
+        params.pitch_enabled = True
+        params.pitch_semitones = -5.0
+        engine.update_params(params)
+
+        rng = np.random.default_rng(123)
+        noise = rng.normal(0.0, 0.015, sample_rate * 2).astype(np.float32)
+        out = np.concatenate([
+            engine.process(noise[i:i + 480])
+            for i in range(0, len(noise), 480)
+        ])
+
+        in_rms = float(np.sqrt(np.mean(noise[sample_rate:] ** 2)))
+        out_rms = float(np.sqrt(np.mean(out[sample_rate:] ** 2)))
+        self.assertLess(out_rms, in_rms * 0.6)
+        learned_history = engine._noise_suppressor._history_count
+        self.assertGreater(learned_history, 0)
+
+        # Alternar bypass (simular segurar/soltar PTT) não deve zerar o perfil aprendido
+        ptt_on = engine.params.copy()
+        ptt_on.bypass = False
+        engine.update_params(ptt_on)
+        engine.process(noise[:480])
+        self.assertGreaterEqual(engine._noise_suppressor._history_count, learned_history)
+
+        ptt_off = engine.params.copy()
+        ptt_off.bypass = True
+        engine.update_params(ptt_off)
+        engine.process(noise[:480])
+        self.assertGreaterEqual(engine._noise_suppressor._history_count, learned_history)
+
 
 
 class NoiseGateTests(unittest.TestCase):

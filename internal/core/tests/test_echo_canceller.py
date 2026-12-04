@@ -206,6 +206,31 @@ class AcousticEchoCancellerTests(unittest.TestCase):
         engine.process(np.zeros(512, dtype=np.float32))
         self.assertEqual(order, ["aec", "noise_suppressor", "pitch_shift"])
 
+    def test_headphone_near_end_speech_with_uncorrelated_far_end_does_not_blow_up(self):
+        sr = 48_000
+        rng = np.random.default_rng(404)
+        # Referência far-end com música/fala + trechos bem fracos, sem NENHUM eco real no microfone (uso com fone)
+        far_loud = _make_speech_like(sr, 1.0, f0=115.0, seed=71) * 0.8
+        far_quiet = rng.normal(0.0, 2e-4, sr).astype(np.float32)
+        far_end = np.concatenate([far_quiet[:sr // 2], far_loud, far_quiet[sr // 2:]])
+        near_voice = (_make_speech_like(sr, 2.0, f0=210.0, seed=72) * 1.6)[:len(far_end)]
+
+        aec = AcousticEchoCanceller(sr, level=3)
+        block = 256
+        out_chunks = []
+        for i in range(0, len(near_voice), block):
+            aec.push_reference(far_end[i:i + block], sample_rate=sr)
+            out_chunks.append(aec.process(near_voice[i:i + block]))
+        cleaned = np.concatenate(out_chunks)
+
+        self.assertTrue(np.isfinite(cleaned).all())
+        in_peak = float(np.max(np.abs(near_voice)))
+        out_peak = float(np.max(np.abs(cleaned)))
+        in_rms = float(np.sqrt(np.mean(near_voice ** 2)))
+        out_rms = float(np.sqrt(np.mean(cleaned ** 2)))
+        self.assertLessEqual(out_peak, in_peak * 1.10)
+        self.assertLessEqual(out_rms, in_rms * 1.05)
+
 
 class EnhancedNoiseTreatmentTests(unittest.TestCase):
     def test_suppresses_mains_hum_harmonics_and_desk_thump(self):

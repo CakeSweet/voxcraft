@@ -367,6 +367,30 @@ class LinuxVirtualOutputSetupTests(unittest.TestCase):
         self.assertIsNone(self.router._virtual_microphone_module_id)
 
 
+class MonitorEchoReferenceTests(unittest.TestCase):
+    def test_push_monitor_audio_never_feeds_processed_voice_to_echo_reference(self):
+        dsp = Mock()
+        dsp.last_soundpad_chunk = None
+        router = AudioRouter(dsp)
+        router.active_mon_sr = 48000
+        router.monitor_enabled = True
+        router.soundpad_monitor_enabled = False
+        router._ref_stream = None
+        router._mon_stream = Mock()
+
+        voice = [0.25] * 256
+        with patch.object(audio_router, "_resample_linear", side_effect=lambda x, *_a: x):
+            router._push_monitor_audio(voice, 48000)
+
+        dsp.push_echo_reference.assert_not_called()
+
+        soundpad_chunk = [0.1] * 256
+        dsp.last_soundpad_chunk = soundpad_chunk
+        with patch.object(audio_router, "_resample_linear", side_effect=lambda x, *_a: x):
+            router._push_monitor_audio(voice, 48000)
+
+        dsp.push_echo_reference.assert_called_once_with(soundpad_chunk, sample_rate=48000)
+
 
 if __name__ == "__main__":
     unittest.main()

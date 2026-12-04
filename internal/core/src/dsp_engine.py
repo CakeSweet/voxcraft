@@ -575,8 +575,8 @@ class RealTimeDSPEngine:
         self._was_echo_enabled = bool(self.params.echo_enabled)
 
     def _clear_effect_buffers_unlocked(self):
-        self._echo_canceller.reset()
-        self._noise_suppressor.reset()
+        # Mantém _echo_canceller e _noise_suppressor contínuos ao alternar bypass/PTT
+        # (só são reiniciados quando seus próprios toggles mudam ou a taxa de amostragem muda).
         self._gate_gain = 1.0
         self._gate_hold_counter = 0
         self.gate_is_open = True
@@ -648,6 +648,14 @@ class RealTimeDSPEngine:
             if abs(p.input_gain_db) > 0.05:
                 x *= 10.0 ** (p.input_gain_db / 20.0)
 
+            # 0. Cancelamento de eco acústico (AEC + derreverberação de sala) sempre ativo na voz raiz.
+            if p.echo_cancellation_enabled:
+                x = self._echo_canceller.process(x)
+
+            # 1. Tratamento e supressão de ruído sempre ativo na voz raiz, mesmo em Voz Original (bypass) / antes do PTT.
+            if p.noise_suppression_enabled:
+                x = self._noise_suppressor.process(x)
+
             if p.bypass:
                 if not self._was_bypass:
                     self._clear_effect_buffers_unlocked()
@@ -681,14 +689,6 @@ class RealTimeDSPEngine:
 
     def _process_chain_unlocked(self, x: np.ndarray, p: DSPParams) -> np.ndarray:
         n = len(x)
-
-        # 0. Cancelamento de eco acústico (AEC + derreverberação de sala) na voz raiz, antes dos filtros.
-        if p.echo_cancellation_enabled:
-            x = self._echo_canceller.process(x)
-
-        # 1. Tratamento e supressão de ruído aplicada exclusivamente na voz raiz, antes de qualquer modificador.
-        if p.noise_suppression_enabled:
-            x = self._noise_suppressor.process(x)
 
         # 2. Noise Gate depois da supressão, antes do compressor.
         x = self._apply_noise_gate_unlocked(x, p.gate_threshold_db)

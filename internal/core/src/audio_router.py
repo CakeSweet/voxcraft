@@ -751,13 +751,21 @@ class AudioRouter:
         return modes
 
     def _push_monitor_audio(self, processed: np.ndarray, src_sr: int) -> None:
+        sp_chunk = getattr(self.dsp, "last_soundpad_chunk", None)
         if self.monitor_enabled:
             mon_chunk = _resample_linear(processed, src_sr, self.active_mon_sr)
             self._mon_fifo.push(mon_chunk)
-            if self._ref_stream is None and hasattr(self.dsp, "push_echo_reference"):
-                self.dsp.push_echo_reference(processed, sample_rate=src_sr)
+            # Nunca realimentar a própria voz processada como referência far-end do AEC
+            # (causa microfonia/uivo alto quando não há captura de loopback do sistema).
+            if (
+                self._ref_stream is None
+                and self._mon_stream is not None
+                and sp_chunk is not None
+                and len(sp_chunk) == len(processed)
+                and hasattr(self.dsp, "push_echo_reference")
+            ):
+                self.dsp.push_echo_reference(sp_chunk, sample_rate=src_sr)
         elif self.soundpad_monitor_enabled and self._mon_stream is not None:
-            sp_chunk = getattr(self.dsp, "last_soundpad_chunk", None)
             if sp_chunk is not None and len(sp_chunk) == len(processed):
                 mon_chunk = _resample_linear(sp_chunk, src_sr, self.active_mon_sr)
                 self._mon_fifo.push(mon_chunk)

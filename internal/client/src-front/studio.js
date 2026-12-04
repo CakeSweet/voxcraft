@@ -2,6 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setupHotkeyFeedback } from "./hotkey-feedback.js";
+import {
+    beginHotkeyPress,
+    clampPttDelayMs,
+    completeHotkeyRelease,
+    createPttState,
+    mergePresetAppliedParams,
+    planHotkeyRelease,
+} from "./ptt-logic.js";
 import { setupCustomScrollbars } from "./scrollbar.js";
 import { setupUpdater } from "./updates.js";
 import { setupWindowControls } from "./window-controls.js";
@@ -484,18 +492,10 @@ let waveformDirty = true;
 let lastWaveformWasFlat = false;
 let meterElements = null;
 const lastMeterDisplay = { inputWidth: "", outputWidth: "", inputText: "", outputText: "" };
-function clampPttDelayMs(value) {
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return 0;
-    const snapped = Math.round(numeric / 50) * 50;
-    return Math.max(0, Math.min(5000, snapped));
-}
-
 let captureHotkey = false;
 let hotkey = localStorage.getItem("voxcraft-hotkey") || "F9";
 const HOTKEY_MODIFIER_ORDER = ["CTRL", "ALT", "SHIFT", "SUPER"];
-let hotkeyDown = false;
-let holdBaseBypass = null;
+let pttState = createPttState();
 let hotkeyReleaseTimer = null;
 let registeredHotkey = null;
 let listenForGlobalHotkey = null;
@@ -908,7 +908,7 @@ function createSwitch(param, labelKey, options = {}) {
     input.dataset.default = String(PARAMS_DEFAULT[param] ?? false);
     input.setAttribute("aria-label", t(labelKey));
     input.addEventListener("change", () => {
-        if (param === "echo_enabled" && !input.checked && !hotkeyDown && hotkeyReleaseTimer !== null) {
+        if (param === "echo_enabled" && !input.checked && !pttState.hotkeyDown && hotkeyReleaseTimer !== null) {
             releaseHeldHotkey(true);
         }
         document.querySelectorAll(`input[type="checkbox"][data-param="${param}"]`).forEach((peer) => {
@@ -1033,7 +1033,7 @@ function setEchoLingerDelayMs(value) {
         control.value = String(clamped);
         updateSliderValue(control);
     });
-    if (clamped === 0 && !hotkeyDown && hotkeyReleaseTimer !== null) {
+    if (clamped === 0 && !pttState.hotkeyDown && hotkeyReleaseTimer !== null) {
         releaseHeldHotkey(true);
     }
     scheduleParameterUpdate("echo_linger_ms", clamped);
@@ -2624,17 +2624,27 @@ async function applyPreset(value) {
     const custom = value.startsWith("★ ");
     const name = custom ? value.slice(2) : value;
     if (!name) return;
-    cancelBypassRelease();
-    hotkeyDown = false;
-    holdBaseBypass = null;
     window.clearTimeout(paramTimer);
     try {
         await flushParameterUpdates();
-        params = await coreRequest("apply_preset", { name, custom });
+        const applied = await coreRequest("apply_preset", { name, custom });
+        const merged = mergePresetAppliedParams({
+            appliedParams: applied,
+            liveBypass: params.bypass,
+            pttState,
+        });
+        params = merged.nextParams;
+        pttState = merged.nextPttState;
+        if (merged.needsBypassSync) {
+            scheduleParameterUpdate("bypass", params.bypass, true);
+        }
         selectedPreset = value;
         saveVoiceSettings();
         renderPresets();
         renderControlValues();
+        if (merged.shouldFinishLingerNow) {
+            releaseHeldHotkey(true);
+        }
         setAudioStatus(`${t("preset")}: ${name}`, audioRunning);
     } catch (error) {
         renderPresets();
@@ -2672,17 +2682,27 @@ async function deletePreset() {
         acceptLabel: t("delete"), danger: true,
     }))) return;
     try {
-        cancelBypassRelease();
-        hotkeyDown = false;
-        holdBaseBypass = null;
         window.clearTimeout(paramTimer);
         await flushParameterUpdates();
         await coreRequest("delete_preset", { name });
         selectedPreset = "";
-        params = await coreRequest("apply_preset", { name: "Normal", custom: false });
+        const applied = await coreRequest("apply_preset", { name: "Normal", custom: false });
+        const merged = mergePresetAppliedParams({
+            appliedParams: applied,
+            liveBypass: params.bypass,
+            pttState,
+        });
+        params = merged.nextParams;
+        pttState = merged.nextPttState;
+        if (merged.needsBypassSync) {
+            scheduleParameterUpdate("bypass", params.bypass, true);
+        }
         saveVoiceSettings();
         await refreshPresets();
         renderControlValues();
+        if (merged.shouldFinishLingerNow) {
+            releaseHeldHotkey(true);
+        }
         setAudioStatus(t("preset_deleted"), audioRunning);
     } catch (error) {
         await showMessage({ title: t("notice"), message: String(error) });
@@ -2751,6 +2771,7 @@ function cancelBypassRelease() {
         window.clearTimeout(hotkeyReleaseTimer);
         hotkeyReleaseTimer = null;
     }
+    pttState = { ...pttState, lingerActive: false };
 }
 
 function setBypass(enabled) {
@@ -2760,53 +2781,41 @@ function setBypass(enabled) {
 }
 
 function releaseHeldHotkey(immediate = false) {
-    const wasDown = hotkeyDown;
-    hotkeyDown = false;
-    if (holdBaseBypass === null) {
-        cancelBypassRelease();
+    const plan = planHotkeyRelease(pttState, {
+        immediate,
+        holdMode: Boolean(document.querySelector("#hotkey-hold")?.checked),
+        echoEnabled: Boolean(params.echo_enabled),
+        echoLingerMs: params.echo_linger_ms,
+    });
+    if (plan.cancelLingerTimer) cancelBypassRelease();
+    pttState = plan.nextPttState;
+
+    if (plan.action === "noop" || plan.action === "keep_linger") {
         return;
     }
-    const applyRestore = () => {
+    if (plan.action === "restore_now") {
+        if (plan.restoreBypass !== null) setBypass(plan.restoreBypass);
+        return;
+    }
+
+    hotkeyReleaseTimer = window.setTimeout(() => {
         hotkeyReleaseTimer = null;
-        const base = holdBaseBypass;
-        holdBaseBypass = null;
-        if (base !== null) setBypass(base);
-    };
-    const lingerDelayMs = clampPttDelayMs(params.echo_linger_ms);
-    const shouldDelayEcho = !immediate
-        && lingerDelayMs > 0
-        && Boolean(document.querySelector("#hotkey-hold")?.checked)
-        && holdBaseBypass === true
-        && Boolean(params.echo_enabled);
-    if (!shouldDelayEcho) {
-        cancelBypassRelease();
-        applyRestore();
-        return;
-    }
-    if (!wasDown && hotkeyReleaseTimer !== null) return;
-    cancelBypassRelease();
-    hotkeyReleaseTimer = window.setTimeout(applyRestore, lingerDelayMs);
+        const completed = completeHotkeyRelease(pttState);
+        pttState = completed.nextPttState;
+        if (completed.restoreBypass !== null) setBypass(completed.restoreBypass);
+    }, plan.delayMs);
 }
 
 function pressHotkey() {
     if (captureHotkey || !document.querySelector("#hotkey-enabled").checked) return;
-    if (hotkeyDown) return;
-    hotkeyDown = true;
-    if (document.querySelector("#hotkey-hold").checked) {
-        if (hotkeyReleaseTimer !== null) {
-            cancelBypassRelease();
-            if (holdBaseBypass !== null && Boolean(params.bypass) === holdBaseBypass) {
-                setBypass(!holdBaseBypass);
-            }
-        } else {
-            holdBaseBypass = Boolean(params.bypass);
-            setBypass(!holdBaseBypass);
-        }
-    } else {
-        cancelBypassRelease();
-        holdBaseBypass = null;
-        setBypass(!params.bypass);
-    }
+    const plan = beginHotkeyPress(pttState, {
+        bypass: params.bypass,
+        holdMode: Boolean(document.querySelector("#hotkey-hold")?.checked),
+    });
+    if (!plan.changed) return;
+    if (plan.cancelLingerTimer) cancelBypassRelease();
+    pttState = plan.nextPttState;
+    if (plan.nextBypass !== null) setBypass(plan.nextBypass);
     playHotkeyFeedback();
 }
 
@@ -3084,7 +3093,7 @@ function setupHotkey() {
         }
         const modifier = modifierKeyFromEvent(event);
         const { key, modifiers } = hotkeyParts(hotkey);
-        if (registeredHotkey !== hotkey && hotkeyDown
+        if (registeredHotkey !== hotkey && pttState.hotkeyDown
             && (event.code === key || (modifier && modifiers.has(modifier)))) {
             releaseHeldHotkey();
         }
@@ -3291,8 +3300,7 @@ function setupEvents() {
     document.querySelector("#delete-preset").addEventListener("click", () => void deletePreset());
     document.querySelector("#bypass-button").addEventListener("click", () => {
         cancelBypassRelease();
-        hotkeyDown = false;
-        holdBaseBypass = null;
+        pttState = createPttState();
         setBypass(!params.bypass);
     });
     document.querySelector("#refresh-devices").addEventListener("click", () => void refreshDevices());

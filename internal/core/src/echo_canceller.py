@@ -128,6 +128,7 @@ class AcousticEchoCanceller:
         self._ref_fifo = _ReferenceFifo(max_samples=int(self.sample_rate * 0.22))
         self._ref_active_hold = 0
         self._ref_hold_blocks = max(12, int(round(0.25 / (self.hop_samples / float(self.sample_rate)))))
+        self._had_far_end = False
 
         # Buffers de streaming (mic e saída STFT overlap-add)
         self._mic_in_buf = np.empty(0, dtype=np.float32)
@@ -142,9 +143,7 @@ class AcousticEchoCanceller:
         self._X_buf = np.zeros((self.n_partitions, self.n_bins), dtype=np.complex64)
         self._W_fg = np.zeros((self.n_partitions, self.n_bins), dtype=np.complex64)
         self._W_bg = np.zeros((self.n_partitions, self.n_bins), dtype=np.complex64)
-        self._Px_smooth = np.full(self.n_bins, 1e-6, dtype=np.float32)
-        self._constrain_cursor = 0
-        self._constrain_batch = max(4, self.n_partitions // 4)
+        self._Px_smooth = np.full(self.n_bins, 1e-5, dtype=np.float32)
 
         # Estatísticas do filtro de dois caminhos (Two-Path DTD)
         self._Sy = 1e-8
@@ -201,6 +200,7 @@ class AcousticEchoCanceller:
     def reset(self) -> None:
         self._ref_fifo.clear()
         self._ref_active_hold = 0
+        self._had_far_end = False
         self._mic_in_buf = np.empty(0, dtype=np.float32)
         self._out_buf = np.empty(0, dtype=np.float32)
 
@@ -211,8 +211,7 @@ class AcousticEchoCanceller:
         self._X_buf.fill(0.0)
         self._W_fg.fill(0.0)
         self._W_bg.fill(0.0)
-        self._Px_smooth.fill(1e-6)
-        self._constrain_cursor = 0
+        self._Px_smooth.fill(1e-5)
 
         self._Sy = 1e-8
         self._Sefg = 1e-8
@@ -257,6 +256,8 @@ class AcousticEchoCanceller:
         arr = np.asarray(samples, dtype=np.float32).reshape(-1)
         if len(arr) == 0:
             return
+        if not np.isfinite(arr).all():
+            arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
         if sample_rate is not None and abs(float(sample_rate) - float(self.sample_rate)) > 1.0:
             arr = _resample_linear_f32(arr, float(sample_rate), float(self.sample_rate))
         self._ref_fifo.push(arr)
@@ -316,41 +317,61 @@ class AcousticEchoCanceller:
             and p_efg > max(p_yhat * 0.35, 1.5e-5)
             and p_efg > self._far_only_leak * p_yhat * 3.0
         )
+        # Antes de convergir (ex.: usuário de fone sem eco real), reduz passo se mic >> referência
+        pre_dt = bool(
+            not self._filter_converged
+            and self._Sy > max(self._Sx * 1.8, 2.5e-5)
+        )
         self.double_talk_active = is_dt
         if not is_dt and p_yhat > 1e-7 and p_efg < p_y * 0.65:
             inst_leak = float(np.clip(p_efg / p_yhat, 0.015, 0.40))
             self._far_only_leak = 0.90 * self._far_only_leak + 0.10 * inst_leak
 
         # Adaptação NLMS do filtro sombra quando há energia far-end significativa
-        if self._Sx > 1e-8 or p_x > 1e-8:
-            # Passo quase congelado durante double-talk para não corromper a resposta da sala
-            eff_mu = (mu_bg * 0.04) if is_dt else mu_bg
+        if self._Sx > 1e-7 or p_x > 1e-7:
+            if is_dt:
+                eff_mu = mu_bg * 0.04
+            elif pre_dt:
+                eff_mu = mu_bg * 0.15
+            else:
+                eff_mu = mu_bg
 
             self._e_pad[:hop] = 0.0
             self._e_pad[hop:] = e_bg
             E_bg_spec = self._backend.rfft(self._e_pad, n=self.fft_size)
+            pe_bg_spec = (
+                E_bg_spec.real * E_bg_spec.real + E_bg_spec.imag * E_bg_spec.imag
+            ).astype(np.float32)
 
-            # Regularização adaptativa proporcional à potência de erro (estabiliza em double-talk)
-            reg = np.float32(
-                self.n_partitions * 1e-4 + (p_ebg * self.fft_size * 0.40 if is_dt else 0.0)
-            )
-            step = (eff_mu / (self._Px_smooth + reg)).astype(np.float32)
+            # Regularização normalizada pelo erro (incondicional mesmo antes de convergir):
+            # impede explosão de gradiente em bins fracos ou em fala próxima sem eco.
+            err_scale = 0.85 if is_dt else (0.45 if pre_dt else 0.14)
+            bin_err_scale = np.float32(0.75 if is_dt else 0.18)
+            reg_floor = np.float32(self.n_partitions * 0.02 + p_ebg * self.fft_size * err_scale)
+            denom = self._Px_smooth + reg_floor + pe_bg_spec * bin_err_scale
+            step = (eff_mu / denom).astype(np.float32)
             grad = np.conj(self._X_buf) * (E_bg_spec * step)[None, :]
+            self._W_bg *= np.float32(0.9995)
             self._W_bg += grad
 
-            # Restrição causal de gradiente (rotacionada em lotes para manter <0.1 ms/bloco)
-            start = self._constrain_cursor
-            end = min(self.n_partitions, start + self._constrain_batch)
-            self._W_bg[start:end] = self._backend.batched_partition_constrain(
-                self._W_bg[start:end], hop, self.fft_size
+            # Restrição causal em todas as partições evita aliasing circular entre partições
+            self._W_bg[:] = self._backend.batched_partition_constrain(
+                self._W_bg, hop, self.fft_size
             )
-            self._constrain_cursor = 0 if end >= self.n_partitions else end
+
+            # Teto físico de segurança nos pesos adaptativos
+            max_w = float(np.max(np.abs(self._W_bg)))
+            if not math.isfinite(max_w) or max_w > 16.0:
+                if not math.isfinite(max_w) or max_w > 64.0:
+                    self._W_bg.fill(0.0)
+                else:
+                    self._W_bg *= np.float32(16.0 / max_w)
 
             # Lógica de Dois Caminhos (Two-Path):
-            # 1) Promove W_bg -> W_fg apenas quando NÃO há double-talk e o filtro sombra melhora o cancelamento
+            # 1) Promove W_bg -> W_fg apenas quando NÃO há double-talk e há redução real frente à entrada
             if not is_dt and (
-                (p_ebg < p_efg * 0.94 and p_ebg < p_y * 0.96)
-                or (self._Sebg < self._Sefg * 0.90 and p_ebg < p_y * 0.90)
+                (p_ebg < p_efg * 0.90 and p_ebg < p_y * 0.88)
+                or (self._Sebg < self._Sefg * 0.85 and self._Sebg < self._Sy * 0.88 and p_ebg < p_y * 0.94)
             ):
                 self._bg_better_streak += 1
                 if self._bg_better_streak >= 2:
@@ -364,35 +385,46 @@ class AcousticEchoCanceller:
                 self._bg_better_streak = 0
 
             # 2) Resgata W_bg <- W_fg se W_bg divergiu durante double-talk ou pico inesperado
-            if p_ebg > p_efg * 1.35 and (is_dt or p_efg < p_y * 0.98):
+            if p_ebg > max(p_efg, p_y) * 1.25 and (is_dt or p_efg < p_y * 0.98):
                 self._W_bg[:] = self._W_fg
                 self._Sebg = self._Sefg
 
-            # 3) Guarda de segurança: nunca permite que W_fg amplifique o sinal acima da entrada
-            if not is_dt and p_efg > p_y * 1.18 and self._Sefg > self._Sy * 1.10:
-                self._fg_diverge_streak += 1
-                if self._fg_diverge_streak >= 3:
-                    self._W_fg *= np.float32(0.5)
-                    self._W_bg[:] = self._W_fg
-                    self._filter_converged = False
-                    e_fg = y_block.copy()
-                    y_hat_fg = np.zeros_like(y_block)
-                    p_efg = p_y
-                    self._fg_diverge_streak = 0
-            else:
+        # 3) Guarda instantânea de saída: nunca emite e_fg amplificado acima da entrada y_block
+        diverge_ratio = 1.30 if self._filter_converged else 1.03
+        y_peak = float(np.max(np.abs(y_block)))
+        e_peak = float(np.max(np.abs(e_fg)))
+        non_finite = not np.isfinite(e_fg).all()
+        if (
+            non_finite
+            or (p_efg > p_y * diverge_ratio and p_efg > 1e-7)
+            or e_peak > max(1.5, y_peak * 2.2 + 0.05)
+        ):
+            self._fg_diverge_streak += 1
+            if (
+                non_finite
+                or self._fg_diverge_streak >= 2
+                or p_efg > p_y * 2.0
+                or e_peak > max(2.0, y_peak * 3.0)
+            ):
+                self._W_fg.fill(0.0)
+                self._W_bg.fill(0.0)
+                self._filter_converged = False
+                self._Sefg = self._Sy
+                self._Sebg = self._Sy
                 self._fg_diverge_streak = 0
+            else:
+                self._W_fg *= np.float32(0.5)
+                self._W_bg[:] = self._W_fg
+            e_fg = y_block.copy()
+            y_hat_fg = np.zeros_like(y_block)
+            p_efg = p_y
+        else:
+            self._fg_diverge_streak = 0
 
         # Atualiza estimativa de ERLE (Echo Return Loss Enhancement) em dB
         erle_inst = max(1.0, self._Sy / max(self._Sefg, 1e-12))
         self._erle_smooth = 0.85 * self._erle_smooth + 0.15 * erle_inst
         self.last_erle_db = float(10.0 * math.log10(max(1.0, self._erle_smooth)))
-
-        # Proteção contra NaN/Inf
-        if not np.isfinite(e_fg).all():
-            self._W_fg.fill(0.0)
-            self._W_bg.fill(0.0)
-            self._filter_converged = False
-            return y_block.copy(), np.zeros_like(y_block)
 
         return e_fg.astype(np.float32, copy=False), y_hat_fg.astype(np.float32, copy=False)
 
@@ -529,7 +561,7 @@ class AcousticEchoCanceller:
         x_block, got_ref = self._ref_fifo.pop(self.hop_samples)
         ref_energy = float(np.mean(x_block * x_block)) if got_ref else 0.0
 
-        if got_ref and ref_energy > 1e-10:
+        if got_ref and ref_energy > 1e-7:
             self._ref_active_hold = self._ref_hold_blocks
         elif self._ref_active_hold > 0:
             self._ref_active_hold -= 1
@@ -538,9 +570,15 @@ class AcousticEchoCanceller:
         self.reference_active = has_far_end
 
         if has_far_end:
+            self._had_far_end = True
             e_block, y_hat_block = self._run_linear_pbfdaf(y_block, x_block)
         else:
-            # Sem sinal de referência far-end: mantém linha de atraso zerada sem custo de adaptação
+            if self._had_far_end:
+                self._X_buf.fill(0.0)
+                self._x_prev.fill(0.0)
+                self._Px_smooth.fill(1e-5)
+                self._Sx = 1e-8
+                self._had_far_end = False
             self.double_talk_active = False
             e_block = y_block
             y_hat_block = np.zeros_like(y_block)
@@ -553,6 +591,8 @@ class AcousticEchoCanceller:
         count = len(source)
         if count == 0:
             return source.copy()
+        if not np.isfinite(source).all():
+            source = np.nan_to_num(source, nan=0.0, posinf=0.0, neginf=0.0)
 
         buf = np.concatenate((self._mic_in_buf, source)) if len(self._mic_in_buf) else source
         pos = 0
