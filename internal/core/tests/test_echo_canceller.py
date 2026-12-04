@@ -231,6 +231,120 @@ class AcousticEchoCancellerTests(unittest.TestCase):
         self.assertLessEqual(out_peak, in_peak * 1.10)
         self.assertLessEqual(out_rms, in_rms * 1.05)
 
+    def test_sudden_loud_far_end_onset_after_silence_never_spikes_or_rings(self):
+        sr = 48_000
+        rng = np.random.default_rng(901)
+        # Alterna pausas silenciosas com rajadas far-end muito altas (cenário que explodia mu_eff > 2)
+        silence = np.zeros(sr // 2, dtype=np.float32)
+        burst = np.clip(_make_speech_like(sr, 0.35, f0=180.0, seed=91) * 4.5, -0.98, 0.98).astype(np.float32)
+        t_chime = np.arange(int(0.2 * sr), dtype=np.float32) / float(sr)
+        chime = (0.90 * np.sin(2.0 * np.pi * 880.0 * t_chime) * np.exp(-t_chime * 8.0)).astype(np.float32)
+        far_end = np.concatenate([silence, burst, silence[:sr // 4], chime, silence[:sr // 4], burst])
+
+        # Microfone tem apenas ruído ambiente leve + eco parcial em parte do trecho
+        mic = rng.normal(0.0, 0.004, len(far_end)).astype(np.float32)
+        mic += _simulate_room_echo(far_end, sr) * 0.25
+
+        for lvl in (2, 3):
+            aec = AcousticEchoCanceller(sr, level=lvl)
+            block = 256
+            out_chunks = []
+            for i in range(0, len(far_end), block):
+                aec.push_reference(far_end[i:i + block], sample_rate=sr)
+                out_chunks.append(aec.process(mic[i:i + block]))
+            cleaned = np.concatenate(out_chunks)
+            self.assertTrue(np.isfinite(cleaned).all())
+            in_peak = float(np.max(np.abs(mic)))
+            out_peak = float(np.max(np.abs(cleaned)))
+            self.assertLessEqual(
+                out_peak,
+                max(in_peak * 1.25, 0.08),
+                f"Pico inesperado no nível {lvl}: out_peak={out_peak:.3f}, in_peak={in_peak:.3f}",
+            )
+
+    def test_reference_fifo_overflow_and_underrun_delay_jumps_never_spike(self):
+        sr = 48_000
+        far_end = _make_speech_like(sr, 2.5, f0=140.0, seed=314)
+        mic = _simulate_room_echo(far_end, sr) + _make_speech_like(sr, 2.5, f0=230.0, seed=315) * 0.35
+
+        aec = AcousticEchoCanceller(sr, level=3)
+        block = 256
+        out_chunks = []
+        for idx, i in enumerate(range(0, len(mic), block)):
+            if idx == 120:
+                # Força overflow na FIFO far-end (salto abrupto de atraso entre clocks)
+                aec.push_reference(far_end[max(0, i - 16_000):i + block], sample_rate=sr)
+            elif idx in range(180, 188) or idx in range(260, 264):
+                # Simula underruns de callback do loopback (não envia referência)
+                pass
+            else:
+                aec.push_reference(far_end[i:i + block], sample_rate=sr)
+            out_chunks.append(aec.process(mic[i:i + block]))
+
+        cleaned = np.concatenate(out_chunks)
+        self.assertTrue(np.isfinite(cleaned).all())
+        in_peak = float(np.max(np.abs(mic)))
+        out_peak = float(np.max(np.abs(cleaned)))
+        self.assertLessEqual(out_peak, max(in_peak * 1.30, 0.15))
+
+    def test_closed_feedback_loop_self_reference_never_explodes_or_howls(self):
+        sr = 48_000
+        block = 256
+        delay_blocks = 4  # ~21 ms de latência de monitoramento em loop fechado
+        rng = np.random.default_rng(515)
+        seed_voice = _make_speech_like(sr, 0.4, f0=175.0, seed=516) * 0.8
+
+        for lvl in range(4):
+            aec = AcousticEchoCanceller(sr, level=lvl)
+            loop_ring = [np.zeros(block, dtype=np.float32) for _ in range(delay_blocks)]
+            peaks = []
+            total_blocks = int(2.0 * sr // block)
+            for b in range(total_blocks):
+                fb = loop_ring.pop(0)
+                start = b * block
+                voice_seg = seed_voice[start:start + block] if start + block <= len(seed_voice) else np.zeros(block, dtype=np.float32)
+                mic_blk = (voice_seg + 0.65 * fb + rng.normal(0.0, 0.002, block)).astype(np.float32)
+                # Pior caso: saída atrasada realimentada simultaneamente no mic e na referência far-end
+                aec.push_reference(fb, sample_rate=sr)
+                out_blk = aec.process(mic_blk)
+                self.assertTrue(np.isfinite(out_blk).all())
+                peaks.append(float(np.max(np.abs(out_blk))))
+                loop_ring.append(out_blk.copy())
+
+            self.assertLessEqual(max(peaks), 1.05, f"Loop fechado explodiu no nível {lvl}: max={max(peaks):.3f}")
+            # Depois que a voz inicial para (último 0.5 s), o loop não deve oscilar alto
+            tail_max = max(peaks[-90:])
+            self.assertLess(tail_max, 0.15, f"Loop fechado sustentou uivo no nível {lvl}: tail_max={tail_max:.3f}")
+
+    def test_narrowband_loud_far_end_tones_into_silent_mic_never_inject_bursts(self):
+        sr = 48_000
+        rng = np.random.default_rng(606)
+        n = int(1.8 * sr)
+        t = np.arange(n, dtype=np.float32) / float(sr)
+        far_end = (0.85 * np.sin(2.0 * np.pi * (440.0 + 300.0 * t) * t)).astype(np.float32)
+        silent_mic = rng.normal(0.0, 1e-4, n).astype(np.float32)
+
+        aec = AcousticEchoCanceller(sr, level=3)
+        block = 256
+        out = []
+        for i in range(0, n, block):
+            aec.push_reference(far_end[i:i + block], sample_rate=sr)
+            out.append(aec.process(silent_mic[i:i + block]))
+        cleaned = np.concatenate(out)
+
+        self.assertTrue(np.isfinite(cleaned).all())
+        self.assertLess(float(np.max(np.abs(cleaned))), 0.01)
+
+    def test_reset_reference_clears_stale_buffer_cleanly(self):
+        sr = 48_000
+        aec = AcousticEchoCanceller(sr, level=2)
+        aec.push_reference(np.full(2048, 0.5, dtype=np.float32), sample_rate=sr)
+        aec.reset_reference()
+        out = aec.process(np.zeros(512, dtype=np.float32))
+        self.assertTrue(np.isfinite(out).all())
+        self.assertFalse(aec.reference_active)
+        self.assertLess(float(np.max(np.abs(out))), 1e-6)
+
 
 class EnhancedNoiseTreatmentTests(unittest.TestCase):
     def test_suppresses_mains_hum_harmonics_and_desk_thump(self):

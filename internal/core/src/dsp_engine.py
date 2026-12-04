@@ -440,6 +440,12 @@ class RealTimeDSPEngine:
         if aec is not None:
             aec.push_reference(samples, sample_rate=sample_rate)
 
+    def reset_echo_reference(self) -> None:
+        """Limpa a fila/referência far-end do AEC sem disputar self._lock."""
+        aec = getattr(self, "_echo_canceller", None)
+        if aec is not None:
+            aec.reset_reference()
+
     def update_params(self, new_params: DSPParams):
         with self._lock:
             prev_bypass = bool(self.params.bypass)
@@ -580,6 +586,7 @@ class RealTimeDSPEngine:
         self._gate_gain = 1.0
         self._gate_hold_counter = 0
         self.gate_is_open = True
+        self._comp_gain = 1.0
         self._pitch_hist.fill(0.0)
         self._pitch_phase = 0.0
         self._hilb_zi.fill(0.0)
@@ -630,6 +637,8 @@ class RealTimeDSPEngine:
         n = len(x)
         if n == 0:
             return x
+        if not np.isfinite(x).all():
+            x = np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
 
         with self._lock:
             p = self.params
@@ -670,6 +679,9 @@ class RealTimeDSPEngine:
             if abs(p.output_gain_db) > 0.05:
                 x *= 10.0 ** (p.output_gain_db / 20.0)
 
+            if not np.isfinite(x).all():
+                x = np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
+
             soundpad_chunk = self._mix_soundpad_unlocked(n)
 
             if p.bypass:
@@ -694,21 +706,26 @@ class RealTimeDSPEngine:
         x = self._apply_noise_gate_unlocked(x, p.gate_threshold_db)
 
         # 3. Compressor
-        rms = float(np.sqrt(np.mean(x * x) + 1e-12))
-        lvl_db = 20.0 * np.log10(rms)
-        if lvl_db > p.comp_threshold_db:
-            over = lvl_db - p.comp_threshold_db
-            reduced_db = over * (1.0 - 1.0 / max(1.1, p.comp_ratio))
-            target_cg = 10.0 ** (-reduced_db / 20.0)
-        else:
-            target_cg = 1.0
-        # Auto makeup leve
-        makeup = 10.0 ** (min(8.0, max(0.0, (-p.comp_threshold_db - 10.0) * 0.22)) / 20.0)
-        target_cg *= makeup
-        c_coeff = 0.35 if target_cg < self._comp_gain else 0.12
-        next_cg = self._comp_gain + c_coeff * (target_cg - self._comp_gain)
-        x *= np.linspace(self._comp_gain, next_cg, n, dtype=np.float32)
-        self._comp_gain = float(next_cg)
+        if p.comp_enabled:
+            rms = float(np.sqrt(np.mean(x * x) + 1e-12))
+            lvl_db = 20.0 * np.log10(rms)
+            if lvl_db > p.comp_threshold_db:
+                over = lvl_db - p.comp_threshold_db
+                reduced_db = over * (1.0 - 1.0 / max(1.1, p.comp_ratio))
+                target_cg = 10.0 ** (-reduced_db / 20.0)
+            else:
+                target_cg = 1.0
+            # Auto makeup leve
+            makeup = 10.0 ** (min(8.0, max(0.0, (-p.comp_threshold_db - 10.0) * 0.22)) / 20.0)
+            target_cg *= makeup
+            c_coeff = 0.35 if target_cg < self._comp_gain else 0.12
+            next_cg = self._comp_gain + c_coeff * (target_cg - self._comp_gain)
+            x *= np.linspace(self._comp_gain, next_cg, n, dtype=np.float32)
+            self._comp_gain = float(next_cg)
+        elif abs(self._comp_gain - 1.0) > 1e-4:
+            next_cg = self._comp_gain + 0.25 * (1.0 - self._comp_gain)
+            x *= np.linspace(self._comp_gain, next_cg, n, dtype=np.float32)
+            self._comp_gain = float(next_cg)
 
         # 4. Pitch Shifter (Alterar Tom estilo Audacity)
         total_st = p.pitch_semitones + p.pitch_cents / 100.0

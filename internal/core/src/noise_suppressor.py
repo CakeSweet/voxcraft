@@ -371,9 +371,28 @@ class StreamingNoiseSuppressor:
             + 0.15 * self._padded_ps[2:]
         ).astype(np.float32)
 
+        mean_ps = float(np.mean(ps))
         if self._history_count == 0:
-            if is_strong_tonal_voice or is_transient:
+            # Ignora silêncio digital puro (ex.: pré-roll STFT inicial do AEC ou mic mutado)
+            # para não congelar o piso de ruído em ~1e-19 e travar p_frame em 1.0!
+            if mean_ps < 1e-10 or is_strong_tonal_voice or is_transient:
                 return False
+            self._S[:] = s_cur
+            self._Smin[:] = s_cur
+            self._Stmp[:] = s_cur
+            self._subwin_mins[:] = s_cur[None, :]
+            self._noise_power[:] = s_cur * 1.15
+            self._history_count = 1
+            self._min_count = 0
+            return True
+
+        # Recupera automaticamente se o perfil tiver sido inicializado em piso próximo de zero
+        if (
+            float(np.mean(self._noise_power)) < 1e-10
+            and mean_ps > 1e-8
+            and not is_strong_tonal_voice
+            and not is_transient
+        ):
             self._S[:] = s_cur
             self._Smin[:] = s_cur
             self._Stmp[:] = s_cur
@@ -686,6 +705,8 @@ class StreamingNoiseSuppressor:
         count = len(source)
         if not count:
             return source.copy()
+        if not np.isfinite(source).all():
+            source = np.nan_to_num(source, nan=0.0, posinf=0.0, neginf=0.0)
 
         buf = np.concatenate((self._input, source)) if len(self._input) else source
         pos = 0
@@ -709,4 +730,6 @@ class StreamingNoiseSuppressor:
             self._output = np.pad(self._output, (0, count - len(self._output)))
         output = self._output[:count].copy()
         self._output = self._output[count:].copy() if len(self._output) > count else np.empty(0, dtype=np.float32)
+        if not np.isfinite(output).all():
+            output = np.nan_to_num(output, nan=0.0, posinf=0.0, neginf=0.0)
         return output

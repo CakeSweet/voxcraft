@@ -326,6 +326,9 @@ class EchoBufferResetTests(unittest.TestCase):
     def test_re_enabling_echo_clears_stale_ring_buffer(self):
         engine = dsp_engine.RealTimeDSPEngine(48_000)
         p = engine.params.copy()
+        p.noise_suppression_enabled = False
+        p.echo_cancellation_enabled = False
+        p.eq_enabled = False
         p.echo_enabled = True
         p.echo_delay_ms = 50.0
         p.echo_mix = 0.8

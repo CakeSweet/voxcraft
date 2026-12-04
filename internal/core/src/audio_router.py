@@ -57,9 +57,10 @@ class _SampleFifo:
     def push(self, data: np.ndarray):
         if len(data) == 0:
             return
+        chunk = np.asarray(data, dtype=np.float32).reshape(-1).copy()
         with self._lock:
-            self._chunks.append(data.astype(np.float32, copy=True))
-            self._total += len(data)
+            self._chunks.append(chunk)
+            self._total += len(chunk)
             # Evita acúmulo de latência se o relógio de entrada/saída divergir
             while self._total > self._max_samples and len(self._chunks) > 1:
                 dropped = self._chunks.popleft()
@@ -750,16 +751,20 @@ class AudioRouter:
             modes.insert(0, (blocksize, "low"))
         return modes
 
+    def _reset_echo_reference(self) -> None:
+        reset_fn = getattr(self.dsp, "reset_echo_reference", None)
+        if callable(reset_fn):
+            reset_fn()
+
     def _push_monitor_audio(self, processed: np.ndarray, src_sr: int) -> None:
         sp_chunk = getattr(self.dsp, "last_soundpad_chunk", None)
         if self.monitor_enabled:
             mon_chunk = _resample_linear(processed, src_sr, self.active_mon_sr)
             self._mon_fifo.push(mon_chunk)
             # Nunca realimentar a própria voz processada como referência far-end do AEC
-            # (causa microfonia/uivo alto quando não há captura de loopback do sistema).
+            # (o loopback do sistema fica pausado durante a escuta para impedir loop fechado).
             if (
-                self._ref_stream is None
-                and self._mon_stream is not None
+                self._mon_stream is not None
                 and sp_chunk is not None
                 and len(sp_chunk) == len(processed)
                 and hasattr(self.dsp, "push_echo_reference")
@@ -795,8 +800,10 @@ class AudioRouter:
                 for idx, dev in enumerate(sd.query_devices()):
                     if idx in (in_idx, out_idx) or int(dev.get("max_input_channels", 0)) <= 0:
                         continue
-                    dev_name = str(dev.get("name", "")).strip().casefold()
-                    if dev_name in desc_names:
+                    raw_name = str(dev.get("name", "")).strip()
+                    if _is_cable_input_name(raw_name):
+                        continue
+                    if raw_name.casefold() in desc_names:
                         ref_idx = idx
                         break
             elif sys.platform == "win32":
@@ -823,6 +830,10 @@ class AudioRouter:
             ref_ch = 2 if max_ch >= 2 else 1
 
             def ref_cb(indata, frames, time_info, status, _ref_sr=ref_sr):
+                # Pausa captura de loopback enquanto "Escutar minha voz" está ativo:
+                # evita realimentar a própria voz processada (loop fechado / estouros).
+                if not self.running or self.monitor_enabled:
+                    return
                 if indata.ndim > 1 and indata.shape[1] > 1:
                     mono = np.mean(indata, axis=1, dtype=np.float32)
                 else:
@@ -1220,10 +1231,13 @@ class AudioRouter:
     def set_default_monitor(self, enabled: bool) -> None:
         with self._op_lock:
             if not enabled:
+                was_enabled = self.monitor_enabled
                 self.monitor_enabled = False
                 self._mon_fifo.clear()
                 if not self.soundpad_monitor_enabled:
                     self._stop_monitor_unlocked()
+                if was_enabled:
+                    self._reset_echo_reference()
                 return
             if not self.running:
                 raise ValueError("Inicie o áudio antes de ativar a escuta.")
@@ -1231,6 +1245,7 @@ class AudioRouter:
             if self._mon_stream is not None:
                 self._mon_fifo.clear()
                 self.monitor_enabled = True
+                self._reset_echo_reference()
                 return
 
             index = self._default_monitor_index()
@@ -1242,6 +1257,7 @@ class AudioRouter:
             if error is not None:
                 raise ValueError(f"Não foi possível ativar a escuta: {error}")
             self.monitor_enabled = True
+            self._reset_echo_reference()
 
     def set_soundpad_monitor(self, enabled: bool) -> None:
         with self._op_lock:
@@ -1285,6 +1301,7 @@ class AudioRouter:
                     pass
         self._bridge_fifo.clear()
         self._mon_fifo.clear()
+        self._reset_echo_reference()
 
     def stop(self):
         self._abort_event.set()

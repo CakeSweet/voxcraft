@@ -391,6 +391,79 @@ class MonitorEchoReferenceTests(unittest.TestCase):
 
         dsp.push_echo_reference.assert_called_once_with(soundpad_chunk, sample_rate=48000)
 
+    def test_loopback_reference_pauses_while_voice_monitor_is_enabled(self):
+        dsp = Mock()
+        router = AudioRouter(dsp)
+        router.running = True
+        router.monitor_enabled = True
+
+        captured_callbacks = []
+
+        class FakeInputStream:
+            def __init__(self, **kwargs):
+                captured_callbacks.append(kwargs["callback"])
+
+            def start(self):
+                pass
+
+            def stop(self):
+                pass
+
+            def close(self):
+                pass
+
+        fake_devices = [
+            {"name": "USB Mic", "max_input_channels": 1, "max_output_channels": 0, "default_samplerate": 48000},
+            {"name": "VoxCraft Virtual Output", "max_input_channels": 0, "max_output_channels": 2, "default_samplerate": 48000},
+            {"name": "Built-in Audio Analog Stereo.monitor", "max_input_channels": 2, "max_output_channels": 0, "default_samplerate": 48000},
+        ]
+
+        def fake_query_devices(idx=None):
+            return fake_devices if idx is None else fake_devices[idx]
+
+        with (
+            patch.object(audio_router.sys, "platform", "linux"),
+            patch.object(
+                audio_router,
+                "_run_pactl",
+                return_value=Mock(stdout="Built-in Audio Analog Stereo\n"),
+            ),
+            patch.object(audio_router, "_linux_sound_endpoints", return_value=[]),
+            patch.object(audio_router.sd, "query_devices", side_effect=fake_query_devices),
+            patch.object(audio_router.sd, "InputStream", side_effect=FakeInputStream),
+        ):
+            router._start_echo_reference_unlocked(in_idx=0, out_idx=1, target_sr=48000, blocksize=256)
+
+        self.assertEqual(len(captured_callbacks), 1)
+        ref_cb = captured_callbacks[0]
+        frame = audio_router.np.full((256, 2), 0.3, dtype=audio_router.np.float32)
+
+        # Com "Escutar minha voz" ativo, loopback NÃO pode alimentar push_echo_reference
+        ref_cb(frame, 256, None, None)
+        dsp.push_echo_reference.assert_not_called()
+
+        # Ao desativar a escuta, o loopback volta a alimentar o AEC normalmente
+        router.monitor_enabled = False
+        ref_cb(frame, 256, None, None)
+        self.assertEqual(dsp.push_echo_reference.call_count, 1)
+
+    def test_toggling_default_monitor_resets_echo_reference(self):
+        dsp = Mock()
+        router = AudioRouter(dsp)
+        router.running = True
+        router.active_sr = 48000
+        router.active_block = 256
+        router.last_used_out_idx = 1
+        router._mon_stream = Mock()
+
+        router.set_default_monitor(True)
+        self.assertTrue(router.monitor_enabled)
+        self.assertEqual(dsp.reset_echo_reference.call_count, 1)
+
+        router.set_default_monitor(False)
+        self.assertFalse(router.monitor_enabled)
+        self.assertEqual(dsp.reset_echo_reference.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

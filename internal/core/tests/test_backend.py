@@ -47,9 +47,10 @@ class StdioServerTests(unittest.TestCase):
 
     def test_shutdown_acknowledges_and_does_not_close_twice(self):
         core = Mock(spec=backend.VoxCraftCore)
+        real_dispatch = backend.VoxCraftCore.dispatch
 
         def dispatch(method, params):
-            return backend.VoxCraftCore.dispatch(core, method, params)
+            return real_dispatch(core, method, params)
 
         core.dispatch.side_effect = dispatch
         responses = self.run_server(

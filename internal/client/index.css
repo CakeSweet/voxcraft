@@ -96,6 +96,7 @@
     --danger-hover: #b91c1c;
     --entry-bg: #030508;
     --modal-bg: #090c12;
+    --modal-backdrop: rgb(2 6 12 / 52%);
     --shadow: 0 14px 46px rgb(0 0 0 / 42%);
     --scrollbar-track-hover: rgb(148 163 184 / 9%);
     --scrollbar-thumb: rgb(148 163 184 / 42%);
@@ -138,6 +139,7 @@
     --danger-hover: #b91c1c;
     --entry-bg: #ffffff;
     --modal-bg: #ffffff;
+    --modal-backdrop: rgb(15 23 42 / 30%);
     --shadow: 0 14px 40px rgb(15 23 42 / 10%);
     --scrollbar-track-hover: rgb(15 23 42 / 7%);
     --scrollbar-thumb: rgb(71 85 105 / 34%);
@@ -1467,8 +1469,9 @@ input[type="range"]::-moz-range-thumb {
     position: absolute;
     z-index: 0;
     inset: 0;
-    background: rgb(2 6 12 / 68%);
-    backdrop-filter: blur(3px);
+    background: var(--modal-backdrop);
+    backdrop-filter: blur(1.5px);
+    -webkit-backdrop-filter: blur(1.5px);
 }
 
 .dialog {
