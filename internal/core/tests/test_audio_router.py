@@ -465,5 +465,73 @@ class MonitorEchoReferenceTests(unittest.TestCase):
         self.assertEqual(dsp.reset_echo_reference.call_count, 2)
 
 
+class FifoAndDeviceMatchingTests(unittest.TestCase):
+    def test_sample_fifo_handles_chunk_boundaries_and_overflow_drop(self):
+        fifo = audio_router._SampleFifo(max_samples=10)
+        # Vazio retorna zeros
+        empty = fifo.pop(4)
+        self.assertEqual(list(empty), [0.0, 0.0, 0.0, 0.0])
+
+        fifo.push(audio_router.np.array([1, 2, 3], dtype=audio_router.np.float32))
+        fifo.push(audio_router.np.array([4, 5, 6, 7], dtype=audio_router.np.float32))
+        first = fifo.pop(5)
+        self.assertEqual(list(first), [1.0, 2.0, 3.0, 4.0, 5.0])
+
+        # Exceder max_samples descarta blocos antigos mantendo latência limitada
+        for val in (10, 20, 30, 40):
+            fifo.push(audio_router.np.full(5, val, dtype=audio_router.np.float32))
+        remaining = fifo.pop(10)
+        self.assertEqual(float(remaining[-1]), 40.0)
+
+        fifo.clear()
+        self.assertEqual(list(fifo.pop(3)), [0.0, 0.0, 0.0])
+
+    def test_resample_linear_scales_length_and_preserves_dc(self):
+        dc = audio_router.np.full(480, 0.42, dtype=audio_router.np.float32)
+        down = audio_router._resample_linear(dc, 48000, 24000)
+        self.assertEqual(len(down), 240)
+        audio_router.np.testing.assert_allclose(down, 0.42, atol=1e-5)
+
+        same = audio_router._resample_linear(dc, 48000, 48000)
+        self.assertIs(same, dc)
+
+        empty = audio_router._resample_linear(audio_router.np.empty(0, dtype=audio_router.np.float32), 48000, 44100)
+        self.assertEqual(len(empty), 0)
+
+    def test_name_similarity_matches_mme_truncation_and_usb_prefixes(self):
+        self.assertEqual(audio_router._name_similarity("HyperX QuadCast", "HyperX QuadCast"), 100)
+        self.assertGreaterEqual(
+            audio_router._name_similarity(
+                "Microfone (2- HyperX QuadCast S)",
+                "Microfone (HyperX QuadCast S)",
+            ),
+            80,
+        )
+        self.assertGreaterEqual(
+            audio_router._name_similarity(
+                "CABLE Input (VB-Audio Virtual Cable)",
+                "CABLE Input (VB-Audio Virtual C",
+            ),
+            80,
+        )
+        self.assertEqual(
+            audio_router._name_similarity("Microfone (Blue Yeti)", "Alto-falantes (Sony WH1000)"),
+            0,
+        )
+
+    def test_default_monitor_index_handles_missing_default_device_gracefully(self):
+        class BrokenDefault:
+            @property
+            def device(self):
+                raise audio_router.sd.PortAudioError("no audio backend")
+
+        with (
+            patch.object(audio_router.sys, "platform", "darwin"),
+            patch.object(audio_router.sd, "default", BrokenDefault()),
+        ):
+            self.assertIsNone(AudioRouter._default_monitor_index())
+
+
 if __name__ == "__main__":
     unittest.main()
+

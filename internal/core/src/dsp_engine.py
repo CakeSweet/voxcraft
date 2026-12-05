@@ -164,6 +164,7 @@ def _biquad_highpass(fc: float, q: float, fs: float) -> list[float]:
 
 def _biquad_peaking(fc: float, gain_db: float, q: float, fs: float) -> list[float]:
     fc = np.clip(fc, 20.0, fs * 0.48)
+    gain_db = float(np.clip(gain_db, -36.0, 36.0))
     A = 10.0 ** (gain_db / 40.0)
     w0 = 2.0 * np.pi * fc / fs
     alpha = np.sin(w0) / (2.0 * q)
@@ -179,6 +180,7 @@ def _biquad_peaking(fc: float, gain_db: float, q: float, fs: float) -> list[floa
 
 def _biquad_low_shelf(fc: float, gain_db: float, fs: float, slope: float = 0.85) -> list[float]:
     fc = np.clip(fc, 20.0, fs * 0.48)
+    gain_db = float(np.clip(gain_db, -36.0, 36.0))
     A = 10.0 ** (gain_db / 40.0)
     w0 = 2.0 * np.pi * fc / fs
     cos_w0 = np.cos(w0)
@@ -196,6 +198,7 @@ def _biquad_low_shelf(fc: float, gain_db: float, fs: float, slope: float = 0.85)
 
 def _biquad_high_shelf(fc: float, gain_db: float, fs: float, slope: float = 0.85) -> list[float]:
     fc = np.clip(fc, 20.0, fs * 0.48)
+    gain_db = float(np.clip(gain_db, -36.0, 36.0))
     A = 10.0 ** (gain_db / 40.0)
     w0 = 2.0 * np.pi * fc / fs
     cos_w0 = np.cos(w0)
@@ -259,9 +262,13 @@ class RingDelay:
             return self.buf[start:end]
         if length > len(self._scratch):
             self._scratch = np.empty(length, dtype=np.float32)
-        first = self.size - start
-        self._scratch[:first] = self.buf[start:]
-        self._scratch[first:length] = self.buf[:length - first]
+        if length <= self.size:
+            first = self.size - start
+            self._scratch[:first] = self.buf[start:]
+            self._scratch[first:length] = self.buf[:length - first]
+        else:
+            indices = (start + np.arange(length, dtype=np.int64)) % self.size
+            self._scratch[:length] = self.buf[indices]
         return self._scratch[:length]
 
     def read_frac_chunk(self, delays: np.ndarray) -> np.ndarray:
@@ -654,8 +661,9 @@ class RealTimeDSPEngine:
             in_db = self._peak_db(x)
             self.input_peak_db = 0.65 * self.input_peak_db + 0.35 * in_db
 
-            if abs(p.input_gain_db) > 0.05:
-                x *= 10.0 ** (p.input_gain_db / 20.0)
+            in_gain_db = float(np.clip(p.input_gain_db, -60.0, 40.0))
+            if abs(in_gain_db) > 0.05:
+                x *= 10.0 ** (in_gain_db / 20.0)
 
             # 0. Cancelamento de eco acústico (AEC + derreverberação de sala) sempre ativo na voz raiz.
             if p.echo_cancellation_enabled:
@@ -676,8 +684,9 @@ class RealTimeDSPEngine:
                     self._was_bypass = False
                 x = self._process_chain_unlocked(x, p)
 
-            if abs(p.output_gain_db) > 0.05:
-                x *= 10.0 ** (p.output_gain_db / 20.0)
+            out_gain_db = float(np.clip(p.output_gain_db, -60.0, 40.0))
+            if abs(out_gain_db) > 0.05:
+                x *= 10.0 ** (out_gain_db / 20.0)
 
             if not np.isfinite(x).all():
                 x = np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
@@ -829,7 +838,8 @@ class RealTimeDSPEngine:
     def _process_pitch_shift(self, x: np.ndarray, semitones: float) -> np.ndarray:
         n = len(x)
         w = self._pitch_w
-        alpha = 2.0 ** (semitones / 12.0)
+        st = float(np.clip(semitones, -24.0, 24.0))
+        alpha = 2.0 ** (st / 12.0)
         dphi = (alpha - 1.0) / float(w)
 
         buf = np.concatenate([self._pitch_hist, x])
@@ -844,8 +854,9 @@ class RealTimeDSPEngine:
         d2 = (1.0 - phi2) * w + 2.0
 
         idx = ramp + m
-        pos1 = idx - d1
-        pos2 = idx - d2
+        max_pos = float(len(buf) - 2)
+        pos1 = np.clip(idx - d1, 0.0, max_pos)
+        pos2 = np.clip(idx - d2, 0.0, max_pos)
 
         i1 = pos1.astype(np.int32)
         f1 = (pos1 - i1).astype(np.float32)
@@ -925,8 +936,9 @@ class RealTimeDSPEngine:
         self, x: np.ndarray, rate_hz: float, delay_ms: float, depth_ms: float, feedback: float
     ) -> np.ndarray:
         n = len(x)
-        base_s = max(48.0, float(delay_ms) * 0.001 * self.sr)
-        depth_s = max(1.0, float(depth_ms) * 0.001 * self.sr)
+        max_ring_delay = float(max(64, self._chorus_ring.size - 2))
+        base_s = float(np.clip(float(delay_ms) * 0.001 * self.sr, 48.0, max_ring_delay - 2.0))
+        depth_s = float(np.clip(float(depth_ms) * 0.001 * self.sr, 1.0, max(1.0, max_ring_delay - base_s)))
         fb = float(np.clip(feedback, 0.0, 0.85))
         min_safe = max(16, int(max(1.0, base_s - depth_s * 0.5)))
 
@@ -1067,17 +1079,18 @@ class RealTimeDSPEngine:
         k = int(max(1, downsample))
         if k > 1:
             n = len(y)
-            idx = np.arange(n, dtype=np.int32) + self._bc_counter
-            sample_idx = (idx // k) * k - self._bc_counter
+            counter = self._bc_counter % k
+            idx = np.arange(n, dtype=np.int32) + counter
+            sample_idx = (idx // k) * k - counter
             clipped_idx = np.clip(sample_idx, 0, n - 1)
             y = np.where(sample_idx < 0, self._bc_hold, y[clipped_idx]).astype(np.float32)
-            self._bc_counter = int((self._bc_counter + n) % k)
+            self._bc_counter = int((counter + n) % k)
             self._bc_hold = float(y[-1])
 
         return y.astype(np.float32)
 
     def _process_echo(self, x: np.ndarray, delay_ms: float, feedback: float, mix: float) -> np.ndarray:
-        delay_samples = max(48, int(delay_ms * 0.001 * self.sr))
+        delay_samples = max(48, min(self._echo_ring.size - 1, int(delay_ms * 0.001 * self.sr)))
         fb = float(np.clip(feedback, 0.0, 0.88))
         n = len(x)
         out = np.empty(n, dtype=np.float32)

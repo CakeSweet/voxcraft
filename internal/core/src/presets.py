@@ -431,18 +431,27 @@ def load_user_presets() -> dict[str, DSPParams]:
     try:
         with open(USER_PRESETS_FILE, "r", encoding="utf-8") as f:
             raw = json.load(f)
-        out = {}
-        valid_fields = preset_effect_params(DSPParams()).keys()
-        for name, data in raw.items():
-            filtered = {k: v for k, v in data.items() if k in valid_fields}
-            out[name] = DSPParams(**filtered)
-        return out
     except Exception:
         return {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, DSPParams] = {}
+    valid_fields = preset_effect_params(DSPParams()).keys()
+    for name, data in raw.items():
+        if not isinstance(name, str) or not name.strip() or not isinstance(data, dict):
+            continue
+        try:
+            filtered = {k: v for k, v in data.items() if k in valid_fields}
+            out[name] = DSPParams(**filtered)
+        except Exception:
+            continue
+    return out
 
 
 def save_user_presets(user_presets: dict[str, DSPParams]):
     os.makedirs(os.path.dirname(USER_PRESETS_FILE), exist_ok=True)
     serializable = {name: preset_effect_params(params) for name, params in user_presets.items()}
-    with open(USER_PRESETS_FILE, "w", encoding="utf-8") as f:
+    tmp_path = USER_PRESETS_FILE + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(serializable, f, indent=2, ensure_ascii=False)
+    os.replace(tmp_path, USER_PRESETS_FILE)

@@ -111,20 +111,35 @@ class VoxCraftCore:
         return {"name": name}
 
     def _delete_preset(self, name: Any) -> dict[str, str]:
-        if not isinstance(name, str) or name not in self.user_presets:
+        if not isinstance(name, str):
             raise ValueError("Somente presets personalizados podem ser excluídos.")
-        del self.user_presets[name]
+        preset_name = name.strip()
+        if preset_name not in self.user_presets:
+            raise ValueError("Somente presets personalizados podem ser excluídos.")
+        del self.user_presets[preset_name]
         save_user_presets(self.user_presets)
-        return {"deleted": name}
+        return {"deleted": preset_name}
+
+    @staticmethod
+    def _require_int(value: Any, error_message: str) -> int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(error_message)
+        return value
 
     def _start_audio(self, params: dict[str, Any]) -> dict[str, Any]:
-        try:
-            input_index = int(params["input_index"])
-            output_index = int(params["output_index"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("'input_index' e 'output_index' são obrigatórios.") from exc
+        input_index = self._require_int(
+            params.get("input_index"),
+            "'input_index' e 'output_index' são obrigatórios.",
+        )
+        output_index = self._require_int(
+            params.get("output_index"),
+            "'input_index' e 'output_index' são obrigatórios.",
+        )
 
-        blocksize = int(params.get("blocksize", 512))
+        blocksize = self._require_int(
+            params.get("blocksize", 512),
+            "'blocksize' precisa ser 256, 512 ou 1024.",
+        )
         if blocksize not in (256, 512, 1024):
             raise ValueError("'blocksize' precisa ser 256, 512 ou 1024.")
         if not AudioRouter.is_virtual_output(output_index):
@@ -134,7 +149,7 @@ class VoxCraftCore:
             )
         monitor_index = params.get("monitor_index")
         if monitor_index is not None:
-            monitor_index = int(monitor_index)
+            monitor_index = self._require_int(monitor_index, "'monitor_index' inválido.")
         monitor_enabled = bool(params.get("monitor_enabled", False))
         started, message = self.router.start(
             in_idx=input_index,
@@ -193,6 +208,7 @@ class VoxCraftCore:
             return {}
         if method == "stop_audio":
             self.router.stop()
+            self.engine.stop_soundpad()
             return {"stopped": True}
         if method == "soundpad_list":
             return self.soundpad.list_state()

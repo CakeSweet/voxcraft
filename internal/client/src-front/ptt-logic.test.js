@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     beginHotkeyPress,
+    clampPttDelayMs,
     completeHotkeyRelease,
     createPttState,
     mergePresetAppliedParams,
@@ -118,3 +119,60 @@ test("linger completes cleanly when echo preset stays active after preset switch
     assert.equal(completed.restoreBypass, true);
     assert.equal(completed.nextPttState.lingerActive, false);
 });
+
+test("clampPttDelayMs snaps to 50 ms increments and clamps invalid/out-of-range inputs", () => {
+    assert.equal(clampPttDelayMs(0), 0);
+    assert.equal(clampPttDelayMs(74), 50);
+    assert.equal(clampPttDelayMs(76), 100);
+    assert.equal(clampPttDelayMs(-200), 0);
+    assert.equal(clampPttDelayMs(99999), 5000);
+    assert.equal(clampPttDelayMs(Number.NaN), 0);
+    assert.equal(clampPttDelayMs(Number.POSITIVE_INFINITY), 0);
+    assert.equal(clampPttDelayMs("1230"), 1250);
+});
+
+test("re-pressing PTT while linger is active cancels linger and keeps holdBaseBypass", () => {
+    const lingering = createPttState({ hotkeyDown: false, holdBaseBypass: true, lingerActive: true });
+    const repress = beginHotkeyPress(lingering, { bypass: false, holdMode: true });
+    assert.equal(repress.changed, true);
+    assert.equal(repress.cancelLingerTimer, true);
+    assert.equal(repress.nextPttState.hotkeyDown, true);
+    assert.equal(repress.nextPttState.holdBaseBypass, true);
+    assert.equal(repress.nextPttState.lingerActive, false);
+    assert.equal(repress.nextBypass, null);
+
+    // Duplicate keydown while already held is ignored
+    const dup = beginHotkeyPress(repress.nextPttState, { bypass: false, holdMode: true });
+    assert.equal(dup.changed, false);
+});
+
+test("toggle mode flips bypass on press and treats release as noop", () => {
+    const idle = createPttState();
+    const pressed = beginHotkeyPress(idle, { bypass: false, holdMode: false });
+    assert.equal(pressed.changed, true);
+    assert.equal(pressed.nextBypass, true);
+    assert.equal(pressed.nextPttState.holdBaseBypass, null);
+
+    const released = planHotkeyRelease(pressed.nextPttState, {
+        holdMode: false,
+        echoEnabled: true,
+        echoLingerMs: 1000,
+    });
+    assert.equal(released.action, "noop");
+    assert.equal(released.restoreBypass, null);
+    assert.equal(released.nextPttState.hotkeyDown, false);
+});
+
+test("immediate release bypasses linger timer and restores immediately", () => {
+    const held = createPttState({ hotkeyDown: true, holdBaseBypass: true });
+    const forced = planHotkeyRelease(held, {
+        immediate: true,
+        holdMode: true,
+        echoEnabled: true,
+        echoLingerMs: 2500,
+    });
+    assert.equal(forced.action, "restore_now");
+    assert.equal(forced.restoreBypass, true);
+    assert.equal(forced.delayMs, 0);
+});
+

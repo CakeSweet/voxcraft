@@ -527,6 +527,9 @@ let soundpadSettingsTimer = null;
 let soundpadBusyCount = 0;
 let soundpadAudioCtx = null;
 let soundpadLocalSource = null;
+let soundpadLocalPlayingId = null;
+let soundpadLocalPlayToken = 0;
+let trimOpenToken = 0;
 let trimState = null;
 
 function normalizeHotkeyKey(key) {
@@ -825,7 +828,10 @@ function renderControlValues() {
             return;
         }
         const factor = Number(control.dataset.factor || 1);
-        const uiValue = Number(value) / factor;
+        const rawUiValue = Number(value) / factor;
+        const uiValue = Number.isFinite(rawUiValue)
+            ? rawUiValue
+            : Number(control.dataset.default || 0) / factor;
         control.value = String(Math.min(Number(control.max), Math.max(Number(control.min), uiValue)));
         if (control.id === "gate-threshold-range") updateGateRangeDescription(control);
         else updateSliderValue(control);
@@ -1272,6 +1278,7 @@ function getSoundpadAudioContext() {
 }
 
 function stopLocalSoundpadPreview() {
+    soundpadLocalPlayToken += 1;
     if (soundpadLocalSource) {
         try {
             soundpadLocalSource.stop();
@@ -1280,6 +1287,10 @@ function stopLocalSoundpadPreview() {
         }
         soundpadLocalSource.disconnect();
         soundpadLocalSource = null;
+    }
+    if (soundpadLocalPlayingId !== null) {
+        soundpadPlayingIds.delete(soundpadLocalPlayingId);
+        soundpadLocalPlayingId = null;
     }
 }
 
@@ -1398,12 +1409,15 @@ async function encodeFileToMonoWavBase64(file) {
 }
 
 async function playLocalSoundpadClip(soundId) {
+    stopLocalSoundpadPreview();
+    const token = soundpadLocalPlayToken;
     try {
         const payload = await coreRequest("soundpad_get_audio", { id: soundId });
+        if (token !== soundpadLocalPlayToken || audioRunning || !soundpadMonitorEnabled) return;
         const ctx = getSoundpadAudioContext();
         if (!ctx) return;
         const audioBuffer = await ctx.decodeAudioData(decodeBase64ToArrayBuffer(payload.wavBase64));
-        stopLocalSoundpadPreview();
+        if (token !== soundpadLocalPlayToken || audioRunning || !soundpadMonitorEnabled) return;
         const source = ctx.createBufferSource();
         source.buffer = audioBuffer;
         const gain = ctx.createGain();
@@ -1411,23 +1425,39 @@ async function playLocalSoundpadClip(soundId) {
         source.connect(gain);
         gain.connect(ctx.destination);
         soundpadLocalSource = source;
+        soundpadLocalPlayingId = soundId;
         soundpadPlayingIds.add(soundId);
         updateSoundpadPlayingUI();
         source.onended = () => {
             if (soundpadLocalSource === source) {
                 soundpadLocalSource = null;
+                soundpadLocalPlayingId = null;
                 soundpadPlayingIds.delete(soundId);
                 updateSoundpadPlayingUI();
             }
         };
         source.start(0);
     } catch (error) {
-        setAudioStatus(String(error), audioRunning, true);
+        if (token === soundpadLocalPlayToken) {
+            setAudioStatus(String(error), audioRunning, true);
+        }
     }
 }
 
 async function triggerSoundpadClip(soundId, { stopIfPlaying = false } = {}) {
     if (!coreConnected) return;
+    if (!audioRunning) {
+        if (stopIfPlaying && soundpadPlayingIds.has(soundId)) {
+            stopLocalSoundpadPreview();
+            soundpadPlayingIds.delete(soundId);
+            updateSoundpadPlayingUI();
+            return;
+        }
+        if (soundpadMonitorEnabled) {
+            void playLocalSoundpadClip(soundId);
+        }
+        return;
+    }
     if (stopIfPlaying && soundpadPlayingIds.has(soundId)) {
         stopLocalSoundpadPreview();
         try {
@@ -1443,9 +1473,6 @@ async function triggerSoundpadClip(soundId, { stopIfPlaying = false } = {}) {
         const res = await coreRequest("soundpad_play", { id: soundId });
         soundpadPlayingIds = new Set(Array.isArray(res.playing) ? res.playing : [soundId]);
         updateSoundpadPlayingUI();
-        if (!audioRunning && soundpadMonitorEnabled) {
-            void playLocalSoundpadClip(soundId);
-        }
     } catch (error) {
         setAudioStatus(String(error), audioRunning, true);
     }
@@ -1561,6 +1588,7 @@ async function deleteSoundpadClip(item) {
         danger: true,
     }))) return;
     try {
+        if (soundpadLocalPlayingId === item.id) stopLocalSoundpadPreview();
         const res = await coreRequest("soundpad_delete", { id: item.id });
         soundpadPlayingIds.delete(item.id);
         if (res?.state) applySoundpadState(res.state);
@@ -1659,10 +1687,13 @@ function syncSoundpadTrimControls() {
 
 async function openSoundpadTrimDialog(item) {
     if (!coreConnected || !openModalDialog) return;
+    const token = ++trimOpenToken;
     try {
         const payload = await coreRequest("soundpad_get_audio", { id: item.id });
+        if (token !== trimOpenToken) return;
         const ctx = getSoundpadAudioContext();
         const audioBuffer = ctx ? await ctx.decodeAudioData(decodeBase64ToArrayBuffer(payload.wavBase64)) : null;
+        if (token !== trimOpenToken) return;
         const durationMs = Math.max(SOUNDPAD_MIN_TRIM_MS, Number(payload.durationMs) || item.durationMs || 50);
 
         const steps = 192;
@@ -2167,7 +2198,10 @@ function renderSoundpadTab(panel) {
     monitorInput.checked = soundpadMonitorEnabled;
     monitorInput.addEventListener("change", () => {
         soundpadMonitorEnabled = monitorInput.checked;
-        if (!soundpadMonitorEnabled) stopLocalSoundpadPreview();
+        if (!soundpadMonitorEnabled) {
+            stopLocalSoundpadPreview();
+            updateSoundpadPlayingUI();
+        }
         if (!coreConnected) return;
         void coreRequest("soundpad_set_settings", { monitorEnabled: soundpadMonitorEnabled })
             .catch((error) => setAudioStatus(String(error), audioRunning, true));
@@ -2337,24 +2371,27 @@ function drawEqCurve() {
         context.fillText(frequency >= 1000 ? `${frequency / 1000}k` : String(frequency), x, height - 9);
     });
 
+    const eqEnabled = Boolean(params.eq_enabled);
     const centers = [120, 400, 1200, 3500, 7500];
     const gains = [1, 2, 3, 4, 5].map((index) => Number(params[`eq_band${index}_db`] || 0));
-    context.strokeStyle = colors.accent;
+    context.strokeStyle = eqEnabled ? colors.accent : colors.subtle;
     context.lineWidth = 2;
     context.beginPath();
     for (let i = 0; i <= 180; i += 1) {
         const frequency = 20 * (1000 ** (i / 180));
         const x = pad.left + (i / 180) * plotW;
         let db = 0;
-        centers.forEach((center, band) => {
-            const distance = Math.log(frequency / center);
-            db += gains[band] * Math.exp(-0.5 * (distance / 0.55) ** 2);
-        });
-        if (params.eq_hpf_enabled && frequency < Number(params.eq_hpf_hz || 80)) {
-            db -= Math.min(24, (Math.log(Number(params.eq_hpf_hz || 80) / frequency) / Math.LN2) * 12);
-        }
-        if (params.eq_lpf_enabled && frequency > Number(params.eq_lpf_hz || 12000)) {
-            db -= Math.min(24, (Math.log(frequency / Number(params.eq_lpf_hz || 12000)) / Math.LN2) * 12);
+        if (eqEnabled) {
+            centers.forEach((center, band) => {
+                const distance = Math.log(frequency / center);
+                db += gains[band] * Math.exp(-0.5 * (distance / 0.55) ** 2);
+            });
+            if (params.eq_hpf_enabled && frequency < Number(params.eq_hpf_hz || 80)) {
+                db -= Math.min(24, (Math.log(Number(params.eq_hpf_hz || 80) / frequency) / Math.LN2) * 12);
+            }
+            if (params.eq_lpf_enabled && frequency > Number(params.eq_lpf_hz || 12000)) {
+                db -= Math.min(24, (Math.log(frequency / Number(params.eq_lpf_hz || 12000)) / Math.LN2) * 12);
+            }
         }
         const y = yFor(Math.max(minDb, Math.min(maxDb, db)));
         if (i === 0) context.moveTo(x, y);
@@ -2363,7 +2400,11 @@ function drawEqCurve() {
     context.stroke();
 
     const badge = document.querySelector("#eq-hpf-badge");
-    if (badge) badge.textContent = params.eq_hpf_enabled ? `HPF ${Math.round(params.eq_hpf_hz || 80)} Hz` : t("eq_flat");
+    if (badge) {
+        badge.textContent = !eqEnabled
+            ? t("eq_flat")
+            : (params.eq_hpf_enabled ? `HPF ${Math.round(params.eq_hpf_hz || 80)} Hz` : "");
+    }
 }
 
 function drawWaveform(samples) {
@@ -2658,6 +2699,7 @@ async function savePreset() {
     });
     if (name === null) return;
     try {
+        window.clearTimeout(paramTimer);
         await flushParameterUpdates();
         await coreRequest("save_preset", { name });
         selectedPreset = `★ ${name}`;
@@ -2745,6 +2787,10 @@ async function startAudio(restart = false) {
             monitor_enabled: routing.monitorEnabled,
         });
         audioRunning = Boolean(result.started);
+        if (audioRunning) {
+            stopLocalSoundpadPreview();
+            updateSoundpadPlayingUI();
+        }
         setAudioStatus(result.monitorError || result.message || (audioRunning ? t("audio_started") : t("stopped")),
             audioRunning, !audioRunning || Boolean(result.monitorError));
     } catch (error) {
@@ -2913,6 +2959,7 @@ function configureGlobalHotkey() {
                     }
                     if (desiredHotkey && previous !== desiredHotkey) {
                         await invoke("configure_native_hotkey", { shortcut: desiredHotkey, enabled: true });
+                        registeredHotkey = desiredHotkey;
                     }
                     const soundpadErrors = await invoke("configure_soundpad_hotkeys", {
                         entries: activeSoundpadEntries,
@@ -3093,8 +3140,9 @@ function setupHotkey() {
         }
         const modifier = modifierKeyFromEvent(event);
         const { key, modifiers } = hotkeyParts(hotkey);
+        const eventKey = event.code || normalizeHotkeyKey(event.key);
         if (registeredHotkey !== hotkey && pttState.hotkeyDown
-            && (event.code === key || (modifier && modifiers.has(modifier)))) {
+            && (eventKey === key || (modifier && modifiers.has(modifier)))) {
             releaseHeldHotkey();
         }
     });
@@ -3160,6 +3208,7 @@ function setupDialogs() {
 
     const openDialog = (dialog, initialFocus) => {
         if (activeDialog === dialog) return;
+        if (captureSoundpadId !== null) finishSoundpadCapture();
         const trigger = activeDialog ? restoreFocusTo : document.activeElement;
         if (activeDialog) closeDialog(activeDialog);
 

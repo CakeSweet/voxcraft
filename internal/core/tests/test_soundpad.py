@@ -84,6 +84,36 @@ class SoundpadLibraryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lib.get_audio_payload("not-a-valid-id")
 
+    def test_rejects_non_finite_trim_and_volume_and_handles_truncated_wav(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            lib = soundpad.SoundpadLibrary(base_dir=tmpdir)
+            item, _ = lib.add_clip("Clipe", _make_wav_b64(0.4, 48000, 1))
+
+            for bad_start, bad_end in (
+                (float("nan"), 200.0),
+                (0.0, float("nan")),
+                (float("-inf"), 200.0),
+                (0.0, float("inf")),
+            ):
+                with self.assertRaises(ValueError):
+                    lib.trim_clip(item["id"], bad_start, bad_end)
+
+            for bad_vol in (float("nan"), float("inf"), float("-inf"), True):
+                with self.assertRaises(ValueError):
+                    lib.set_settings(volume=bad_vol)
+
+            # Base64 gigantesco deve falhar antes de alocar decode completo
+            oversized = "A" * (((soundpad.MAX_SOUNDPAD_WAV_BYTES + 2) // 3) * 4 + 128)
+            with self.assertRaises(ValueError):
+                lib.add_clip("Enorme", oversized)
+
+            # WAV truncado com byte ímpar em 16-bit PCM não deve estourar erro de buffer NumPy
+            valid_wav = base64.b64decode(_make_wav_b64(0.1, 48000, 1))
+            truncated_wav = valid_wav[:-1]
+            decoded = soundpad.decode_wav_bytes(truncated_wav)
+            self.assertGreater(len(decoded), 0)
+            self.assertTrue(np.isfinite(decoded).all())
+
 
 class SoundpadEngineMixingTests(unittest.TestCase):
     def test_soundpad_plays_post_dsp_and_during_bypass(self):
@@ -117,6 +147,97 @@ class SoundpadEngineMixingTests(unittest.TestCase):
         engine.stop_soundpad("clip1")
         self.assertEqual(engine.active_soundpad_ids(), [])
 
+    def test_wav_bit_depths_and_validation_errors(self):
+        n = 480
+        mono = np.linspace(-0.5, 0.5, n, dtype=np.float32)
+
+        # 8-bit unsigned PCM
+        buf8 = io.BytesIO()
+        with wave.open(buf8, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(1)
+            wf.setframerate(48000)
+            wf.writeframes(np.round((mono * 127.0) + 128.0).astype(np.uint8).tobytes())
+        dec8 = soundpad.decode_wav_bytes(buf8.getvalue())
+        self.assertEqual(len(dec8), n)
+        self.assertTrue(np.isfinite(dec8).all())
+
+        # 24-bit signed PCM
+        scaled24 = np.round(mono * 8388607.0).astype(np.int32)
+        b0 = (scaled24 & 0xFF).astype(np.uint8)
+        b1 = ((scaled24 >> 8) & 0xFF).astype(np.uint8)
+        b2 = ((scaled24 >> 16) & 0xFF).astype(np.uint8)
+        raw24 = np.column_stack([b0, b1, b2]).tobytes()
+        buf24 = io.BytesIO()
+        with wave.open(buf24, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(3)
+            wf.setframerate(48000)
+            wf.writeframes(raw24)
+        dec24 = soundpad.decode_wav_bytes(buf24.getvalue())
+        self.assertEqual(len(dec24), n)
+        np.testing.assert_allclose(dec24, mono, atol=1e-3)
+
+        # 32-bit signed PCM
+        buf32 = io.BytesIO()
+        with wave.open(buf32, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(4)
+            wf.setframerate(48000)
+            wf.writeframes(np.round(mono * 2147483647.0).astype("<i4").tobytes())
+        dec32 = soundpad.decode_wav_bytes(buf32.getvalue())
+        self.assertEqual(len(dec32), n)
+        np.testing.assert_allclose(dec32, mono, atol=1e-4)
+
+        # Rejeita WAV vazio ou corrompido
+        for bad in (b"", b"not-a-wav-file"):
+            with self.assertRaises(ValueError):
+                soundpad.decode_wav_bytes(bad)
+
+    def test_corrupt_library_json_recovers_cleanly_without_crashing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            index_file = os.path.join(tmpdir, "library.json")
+            with open(index_file, "w", encoding="utf-8") as handle:
+                handle.write("{corrupt json")
+            lib = soundpad.SoundpadLibrary(base_dir=tmpdir)
+            self.assertEqual(lib.list_state()["items"], [])
+            self.assertEqual(lib.volume, 1.0)
+
+            # Volume NaN e itens com arquivo ausente são ignorados com segurança
+            with open(index_file, "w", encoding="utf-8") as handle:
+                handle.write('{"volume": NaN, "items": [{"id": "0123456789abcdef", "name": "Ghost"}]}')
+            lib2 = soundpad.SoundpadLibrary(base_dir=tmpdir)
+            self.assertEqual(lib2.volume, 1.0)
+            self.assertEqual(lib2.list_state()["items"], [])
+
+    def test_polyphonic_soundpad_mix_and_selective_stop(self):
+        engine = dsp_engine.RealTimeDSPEngine(48_000)
+        engine.load_soundpad_clips({
+            "a": np.full(1024, 0.25, dtype=np.float32),
+            "b": np.full(1024, 0.15, dtype=np.float32),
+        })
+        engine.set_soundpad_volume(1.0)
+        p = engine.params.copy()
+        p.bypass = True
+        p.noise_suppression_enabled = False
+        p.echo_cancellation_enabled = False
+        engine.update_params(p)
+
+        self.assertTrue(engine.trigger_soundpad("a"))
+        self.assertTrue(engine.trigger_soundpad("b"))
+        self.assertEqual(set(engine.active_soundpad_ids()), {"a", "b"})
+
+        out1 = engine.process(np.zeros(512, dtype=np.float32))
+        np.testing.assert_allclose(out1, 0.40, atol=1e-4)
+
+        # Parar apenas 'a' mantém 'b' tocando no bloco seguinte
+        engine.stop_soundpad("a")
+        self.assertEqual(engine.active_soundpad_ids(), ["b"])
+        out2 = engine.process(np.zeros(512, dtype=np.float32))
+        np.testing.assert_allclose(out2, 0.15, atol=1e-4)
+        self.assertEqual(engine.active_soundpad_ids(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
+

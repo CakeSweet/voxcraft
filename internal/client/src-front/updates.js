@@ -195,8 +195,14 @@ export function setupUpdater() {
             status.textContent = "Atualização instalada. Reiniciando…";
             await invoke("restart_app");
         } catch (error) {
-            status.textContent = `Não foi possível instalar a atualização: ${String(error)}`;
-            setAction("Tentar instalar novamente", "install");
+            const message = String(error);
+            status.textContent = `Não foi possível instalar a atualização: ${message}`;
+            if (isRpmTarget(currentTarget) && /não foi encontrado|baixe a atualização novamente/i.test(message)) {
+                isDownloaded = false;
+                setAction("Baixar atualização novamente", "download");
+            } else {
+                setAction("Tentar instalar novamente", "install");
+            }
         } finally {
             busy = false;
             button.disabled = false;

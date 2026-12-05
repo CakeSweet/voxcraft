@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 import os
 import re
 import uuid
@@ -104,6 +105,12 @@ def decode_wav_bytes(wav_bytes: bytes) -> np.ndarray:
     except wave.Error as exc:
         raise ValueError(f"Arquivo WAV inválido: {exc}") from exc
 
+    usable_bytes = (len(raw_frames) // sampwidth) * sampwidth
+    if usable_bytes == 0:
+        raise ValueError("O arquivo de áudio está vazio.")
+    if usable_bytes != len(raw_frames):
+        raw_frames = raw_frames[:usable_bytes]
+
     if sampwidth == 1:
         pcm = (np.frombuffer(raw_frames, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
     elif sampwidth == 2:
@@ -192,7 +199,7 @@ class SoundpadLibrary:
             return
 
         vol = raw.get("volume", 1.0)
-        if isinstance(vol, (int, float)) and not isinstance(vol, bool):
+        if isinstance(vol, (int, float)) and not isinstance(vol, bool) and math.isfinite(float(vol)):
             self.volume = max(0.0, min(1.5, float(vol)))
         if isinstance(raw.get("monitorEnabled"), bool):
             self.monitor_enabled = raw["monitorEnabled"]
@@ -267,6 +274,9 @@ class SoundpadLibrary:
         clean_shortcut = sanitize_shortcut(shortcut)
         if not isinstance(wav_base64, str) or not wav_base64:
             raise ValueError("Dados de áudio ausentes.")
+        max_b64_len = ((MAX_SOUNDPAD_WAV_BYTES + 2) // 3) * 4 + 64
+        if len(wav_base64) > max_b64_len:
+            raise ValueError("O efeito sonoro excede o tamanho máximo permitido (36 MB).")
         try:
             raw_bytes = base64.b64decode(wav_base64, validate=True)
         except Exception as exc:
@@ -278,8 +288,10 @@ class SoundpadLibrary:
         sound_id = uuid.uuid4().hex
         self._ensure_dir()
         clip_path = self._resolve_clip_path(sound_id)
-        with open(clip_path, "wb") as handle:
+        tmp_clip_path = clip_path + ".tmp"
+        with open(tmp_clip_path, "wb") as handle:
             handle.write(canonical_wav)
+        os.replace(tmp_clip_path, clip_path)
 
         if clean_shortcut:
             for existing in self.items:
@@ -321,9 +333,9 @@ class SoundpadLibrary:
         if samples is None:
             raise ValueError("Áudio do efeito não encontrado.")
 
-        if isinstance(start_ms, bool) or not isinstance(start_ms, (int, float)):
+        if isinstance(start_ms, bool) or not isinstance(start_ms, (int, float)) or not math.isfinite(float(start_ms)):
             raise ValueError("Tempo inicial inválido.")
-        if isinstance(end_ms, bool) or not isinstance(end_ms, (int, float)):
+        if isinstance(end_ms, bool) or not isinstance(end_ms, (int, float)) or not math.isfinite(float(end_ms)):
             raise ValueError("Tempo final inválido.")
 
         total_ms = (len(samples) * 1000.0) / TARGET_SAMPLE_RATE
@@ -345,8 +357,10 @@ class SoundpadLibrary:
 
         canonical_wav = encode_wav_bytes(trimmed, TARGET_SAMPLE_RATE)
         clip_path = self._resolve_clip_path(item["id"])
-        with open(clip_path, "wb") as handle:
+        tmp_clip_path = clip_path + ".tmp"
+        with open(tmp_clip_path, "wb") as handle:
             handle.write(canonical_wav)
+        os.replace(tmp_clip_path, clip_path)
 
         self.clips[item["id"]] = trimmed
         item["durationMs"] = int(round((len(trimmed) * 1000.0) / TARGET_SAMPLE_RATE))
@@ -381,7 +395,7 @@ class SoundpadLibrary:
 
     def set_settings(self, volume: Any = None, monitor_enabled: Any = None) -> dict[str, Any]:
         if volume is not None:
-            if isinstance(volume, bool) or not isinstance(volume, (int, float)):
+            if isinstance(volume, bool) or not isinstance(volume, (int, float)) or not math.isfinite(float(volume)):
                 raise ValueError("Volume do Soundpad inválido.")
             self.volume = max(0.0, min(1.5, float(volume)))
         if monitor_enabled is not None:

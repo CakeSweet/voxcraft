@@ -1225,8 +1225,11 @@ class AudioRouter:
         except (OSError, ValueError, subprocess.SubprocessError, sd.PortAudioError):
             pass
 
-        index = sd.default.device[1]
-        return int(index) if index is not None and index >= 0 else None
+        try:
+            index = sd.default.device[1]
+            return int(index) if index is not None and index >= 0 else None
+        except (IndexError, TypeError, ValueError, sd.PortAudioError):
+            return None
 
     def set_default_monitor(self, enabled: bool) -> None:
         with self._op_lock:

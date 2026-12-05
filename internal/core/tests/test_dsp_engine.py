@@ -343,3 +343,203 @@ class EchoBufferResetTests(unittest.TestCase):
         engine.update_params(p)
         out = engine.process(np.zeros(512, dtype=np.float32))
         self.assertLess(float(np.max(np.abs(out))), 1e-5)
+
+
+class ExtremeParameterSafetyTests(unittest.TestCase):
+    def test_extreme_dsp_parameters_never_crash_or_produce_non_finite_audio(self):
+        engine = dsp_engine.RealTimeDSPEngine(48_000)
+        p = engine.params.copy()
+        p.noise_suppression_enabled = False
+        p.echo_cancellation_enabled = False
+        p.input_gain_db = 500.0
+        p.output_gain_db = 500.0
+        p.pitch_enabled = True
+        p.pitch_semitones = 500.0
+        p.pitch_mix = 1.0
+        p.eq_enabled = True
+        p.eq_band1_db = -5000.0
+        p.eq_band2_db = 5000.0
+        p.eq_band5_db = -5000.0
+        p.chorus_enabled = True
+        p.chorus_delay_ms = 5000.0
+        p.chorus_depth_ms = 5000.0
+        p.chorus_mix = 1.0
+        p.echo_enabled = True
+        p.echo_delay_ms = 9000.0
+        p.echo_mix = 1.0
+        p.dist_enabled = True
+        p.dist_downsample = 7
+        p.dist_mix = 1.0
+        engine.update_params(p)
+
+        block = np.full(512, 0.1, dtype=np.float32)
+        out = engine.process(block)
+        self.assertEqual(out.shape, block.shape)
+        self.assertTrue(np.isfinite(out).all())
+
+        # Diminuir downsample com _bc_counter já avançado não pode falhar
+        p.dist_downsample = 2
+        engine.update_params(p)
+        out2 = engine.process(block)
+        self.assertTrue(np.isfinite(out2).all())
+
+    def test_ring_delay_read_chunk_handles_length_exceeding_ring_size(self):
+        ring = dsp_engine.RingDelay(128)
+        ring.write_chunk(np.linspace(-0.5, 0.5, 128, dtype=np.float32))
+        chunk = ring.read_chunk(64, 300)
+        self.assertEqual(len(chunk), 300)
+        self.assertTrue(np.isfinite(chunk).all())
+
+
+class BuiltInPresetsAndEffectsTests(unittest.TestCase):
+    @staticmethod
+    def _voice_signal(sample_rate: int = 48_000, n_samples: int = 2048) -> np.ndarray:
+        t = np.arange(n_samples, dtype=np.float32) / float(sample_rate)
+        sig = (
+            0.18 * np.sin(2.0 * np.pi * 180.0 * t)
+            + 0.12 * np.sin(2.0 * np.pi * 360.0 * t)
+            + 0.06 * np.sin(2.0 * np.pi * 720.0 * t)
+        )
+        return sig.astype(np.float32)
+
+    def test_every_builtin_preset_produces_finite_bounded_audio_across_sample_rates(self):
+        from internal.core.src.presets import get_builtin_presets
+
+        builtin = get_builtin_presets()
+        self.assertGreaterEqual(len(builtin), 10)
+        for sample_rate in (44_100, 48_000):
+            signal = self._voice_signal(sample_rate, 2048)
+            for name, preset_params in builtin.items():
+                with self.subTest(preset=name, sample_rate=sample_rate):
+                    engine = dsp_engine.RealTimeDSPEngine(sample_rate)
+                    p = preset_params.copy()
+                    p.noise_suppression_enabled = False
+                    p.echo_cancellation_enabled = False
+                    engine.update_params(p)
+
+                    out = np.concatenate([
+                        engine.process(signal[i:i + 512])
+                        for i in range(0, len(signal), 512)
+                    ])
+                    self.assertEqual(out.shape, signal.shape)
+                    self.assertTrue(np.isfinite(out).all())
+                    self.assertLessEqual(float(np.max(np.abs(out))), 1.0001)
+
+    def test_every_individual_effect_and_waveform_variant_runs_cleanly(self):
+        sample_rate = 48_000
+        signal = self._voice_signal(sample_rate, 2048)
+
+        effect_configs = [
+            ("pitch_up", {"pitch_enabled": True, "pitch_semitones": 5.0, "pitch_cents": 25.0, "pitch_mix": 1.0}),
+            ("pitch_down", {"pitch_enabled": True, "pitch_semitones": -7.0, "pitch_cents": -30.0, "pitch_mix": 0.8}),
+            ("freq_shift_pos", {"freq_shift_enabled": True, "freq_shift_hz": 140.0, "freq_shift_mix": 1.0}),
+            ("freq_shift_neg", {"freq_shift_enabled": True, "freq_shift_hz": -90.0, "freq_shift_mix": 0.7}),
+            ("vocoder_saw", {"vocoder_enabled": True, "vocoder_carrier": "Dente de Serra", "vocoder_mix": 0.9}),
+            ("vocoder_sq", {"vocoder_enabled": True, "vocoder_carrier": "Quadrada", "vocoder_mix": 0.9}),
+            ("vocoder_chord", {"vocoder_enabled": True, "vocoder_carrier": "Acorde", "vocoder_mix": 0.9}),
+            ("vocoder_whisper", {"vocoder_enabled": True, "vocoder_carrier": "Sussurro (Ruído)", "vocoder_mix": 0.9}),
+            ("eq_full", {
+                "eq_enabled": True, "eq_hpf_enabled": True, "eq_hpf_hz": 120.0,
+                "eq_lpf_enabled": True, "eq_lpf_hz": 4500.0,
+                "eq_band1_db": 4.0, "eq_band2_db": -3.0, "eq_band3_db": 2.5,
+                "eq_band4_db": 5.0, "eq_band5_db": -2.0,
+            }),
+            ("wah", {"wah_enabled": True, "wah_freq_hz": 2.0, "wah_depth": 0.8, "wah_resonance": 3.5, "wah_mix": 0.9}),
+            ("phaser_odd_stages", {"phaser_enabled": True, "phaser_stages": 5, "phaser_feedback": -0.6, "phaser_mix": 0.8}),
+            ("chorus", {"chorus_enabled": True, "chorus_rate_hz": 2.5, "chorus_delay_ms": 18.0, "chorus_depth_ms": 6.0, "chorus_mix": 0.7}),
+            ("tremolo_sine", {"tremolo_enabled": True, "tremolo_waveform": "Senoide", "tremolo_depth": 0.8}),
+            ("tremolo_sq", {"tremolo_enabled": True, "tremolo_waveform": "Quadrada", "tremolo_depth": 0.8}),
+            ("tremolo_tri", {"tremolo_enabled": True, "tremolo_waveform": "Triangular", "tremolo_depth": 0.8}),
+            ("tremolo_saw", {"tremolo_enabled": True, "tremolo_waveform": "Dente de Serra", "tremolo_depth": 0.8}),
+            ("ring_sine", {"ring_enabled": True, "ring_waveform": "Senoide", "ring_freq_hz": 85.0, "ring_mix": 0.9}),
+            ("ring_sq", {"ring_enabled": True, "ring_waveform": "Quadrada", "ring_freq_hz": 85.0, "ring_mix": 0.9}),
+            ("ring_tri", {"ring_enabled": True, "ring_waveform": "Triangular", "ring_freq_hz": 85.0, "ring_mix": 0.9}),
+            ("dist_bit", {"dist_enabled": True, "dist_drive": 10.0, "dist_bits": 6, "dist_downsample": 4, "dist_mix": 0.9}),
+            ("echo", {"echo_enabled": True, "echo_delay_ms": 120.0, "echo_feedback": 0.5, "echo_mix": 0.6}),
+            ("reverb", {"reverb_enabled": True, "reverb_room": 0.8, "reverb_damp": 0.4, "reverb_mix": 0.5}),
+        ]
+
+        for label, overrides in effect_configs:
+            with self.subTest(effect=label):
+                engine = dsp_engine.RealTimeDSPEngine(sample_rate)
+                kwargs = {
+                    "noise_suppression_enabled": False,
+                    "echo_cancellation_enabled": False,
+                    "gate_threshold_db": -80.0,
+                    "comp_enabled": False,
+                    "eq_enabled": False,
+                    **overrides,
+                }
+                p = dsp_engine.DSPParams(**kwargs)
+                engine.update_params(p)
+                out = np.concatenate([
+                    engine.process(signal[i:i + 512])
+                    for i in range(0, len(signal), 512)
+                ])
+                self.assertEqual(out.shape, signal.shape)
+                self.assertTrue(np.isfinite(out).all())
+                self.assertGreater(float(np.sqrt(np.mean(out ** 2))), 1e-4)
+
+    def test_sample_rate_change_and_bypass_reset_preserve_clean_output(self):
+        engine = dsp_engine.RealTimeDSPEngine(48_000)
+        p = engine.params.copy()
+        p.noise_suppression_enabled = False
+        p.echo_cancellation_enabled = False
+        p.reverb_enabled = True
+        p.reverb_mix = 0.8
+        p.echo_enabled = True
+        p.echo_delay_ms = 80.0
+        p.echo_mix = 0.8
+        engine.update_params(p)
+
+        tone = self._voice_signal(48_000, 1024)
+        out1 = engine.process(tone[:512])
+        self.assertTrue(np.isfinite(out1).all())
+
+        # Troca de sample rate em tempo real recria filtros e buffers sem erros
+        engine.set_sample_rate(44_100)
+        self.assertEqual(engine.sr, 44_100)
+        out2 = engine.process(self._voice_signal(44_100, 512))
+        self.assertTrue(np.isfinite(out2).all())
+
+        # Alternar para bypass (Voz Original) e voltar limpa caudas antigas de eco/reverb
+        p_bypass = p.copy()
+        p_bypass.bypass = True
+        engine.update_params(p_bypass)
+        out_bypass = engine.process(np.zeros(512, dtype=np.float32))
+        self.assertLess(float(np.max(np.abs(out_bypass))), 1e-5)
+
+        p_active = p.copy()
+        p_active.bypass = False
+        engine.update_params(p_active)
+        out_after = engine.process(np.zeros(512, dtype=np.float32))
+        self.assertLess(float(np.max(np.abs(out_after))), 1e-5)
+
+
+class ComputeBackendTests(unittest.TestCase):
+    def test_rfft_irfft_roundtrip_and_causal_partition_constraint(self):
+        from internal.core.src.compute_backend import ComputeBackend
+
+        backend = ComputeBackend.get_default()
+        info_dict = backend.info.to_dict()
+        self.assertIn("device", info_dict)
+        self.assertIn("provider", info_dict)
+        self.assertIsInstance(info_dict["gpuAvailable"], bool)
+
+        rng = np.random.default_rng(321)
+        x = rng.normal(0.0, 0.2, 512).astype(np.float32)
+        spec = backend.rfft(x, n=512)
+        recon = backend.irfft(spec, n=512)
+        np.testing.assert_allclose(recon, x, atol=1e-4)
+
+        # Restrição causal em lote deve zerar a segunda metade de cada partição no domínio do tempo
+        fft_size = 256
+        hop = 128
+        raw_time = rng.normal(0.0, 0.5, (4, fft_size)).astype(np.float32)
+        weights = backend.rfft(raw_time, n=fft_size, axis=1).astype(np.complex64)
+        constrained = backend.batched_partition_constrain(weights, hop=hop, fft_size=fft_size)
+        constrained_time = backend.irfft(constrained, n=fft_size, axis=1)
+        np.testing.assert_allclose(constrained_time[:, :hop], raw_time[:, :hop], atol=1e-4)
+        np.testing.assert_allclose(constrained_time[:, hop:], 0.0, atol=1e-5)
+
+
