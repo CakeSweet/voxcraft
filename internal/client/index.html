@@ -25,11 +25,11 @@
                 <button id="window-maximize" class="window-control" type="button"
                         data-window-control="maximize_window" aria-label="Maximizar">
                     <svg id="window-maximize-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                        <rect x="3.5" y="3.5" width="9" height="9" rx="1" />
+                        <rect x="3.5" y="3.5" width="9" height="9" />
                     </svg>
                     <svg id="window-restore-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false" hidden>
-                        <path d="M5.5 5.5V4.75A1.25 1.25 0 0 1 6.75 3.5h4.5a1.25 1.25 0 0 1 1.25 1.25v4.5a1.25 1.25 0 0 1-1.25 1.25h-.75" />
-                        <rect x="3.5" y="5.5" width="7.5" height="7" rx="1" />
+                        <path d="M5.5 5.5V3.5h7v7h-2" />
+                        <rect x="3.5" y="5.5" width="7" height="7" />
                     </svg>
                 </button>
                 <button id="window-close" class="window-control window-control-close" type="button"
@@ -106,7 +106,7 @@
         </header>
 
         <main class="workspace custom-scrollbar">
-            <aside class="sidebar custom-scrollbar" data-scrollbar-gutter="outside" aria-label="Controles de áudio">
+            <aside class="sidebar custom-scrollbar" aria-label="Controles de áudio">
                 <section class="card route-card">
                     <header class="route-header">
                         <h2 class="section-title" data-i18n="audio_section">Áudio</h2>
