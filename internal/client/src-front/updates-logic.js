@@ -12,8 +12,14 @@ export function computeProgressPercent(downloaded, contentLength) {
     return Math.max(0, Math.min(100, Math.floor((safeDownloaded / contentLength) * 100)));
 }
 
-export function shouldAutoDownloadOnCheck({ auto, hasUpdate, isDownloaded }) {
-    return Boolean(auto && hasUpdate && !isDownloaded);
+export function shouldAutoDownloadOnCheck() {
+    // O atualizador apenas avisa quando há uma nova versão; o download só inicia após ação explícita do usuário.
+    return false;
+}
+
+export function resolveUpdateAction({ hasUpdate = false, isDownloaded = false } = {}) {
+    if (!hasUpdate) return "check";
+    return isDownloaded ? "install" : "download";
 }
 
 export function formatDownloadProgressText(downloaded, contentLength) {

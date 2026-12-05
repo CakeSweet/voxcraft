@@ -4,6 +4,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import {
     formatDownloadProgressText,
     isRpmTarget,
+    resolveUpdateAction,
     shouldAutoDownloadOnCheck,
 } from "./updates-logic.js";
 
@@ -25,12 +26,21 @@ export function setupUpdater() {
 
     const syncTriggerBadge = ({ available = false, ready = false, version = "" } = {}) => {
         if (!triggerButton) return;
-        triggerButton.classList.toggle("has-update", Boolean(available));
-        triggerButton.classList.toggle("is-ready", Boolean(ready));
-        triggerButton.dataset.updateVersion = available && version ? version : "";
+        const hasUpdate = Boolean(available);
+        const isReady = hasUpdate && Boolean(ready);
+        triggerButton.classList.toggle("has-update", hasUpdate);
+        triggerButton.classList.toggle("is-ready", isReady);
+        triggerButton.dataset.updateVersion = hasUpdate && version ? version : "";
+        if (isReady && version) {
+            triggerButton.title = `Atualização v${version} pronta para instalar`;
+        } else if (hasUpdate && version) {
+            triggerButton.title = `Nova versão v${version} disponível`;
+        } else {
+            triggerButton.removeAttribute("title");
+        }
     };
 
-    async function performDownload({ silentFallback = false } = {}) {
+    async function performDownload() {
         if (!update) return;
 
         let downloaded = 0;
@@ -71,7 +81,7 @@ export function setupUpdater() {
                     const readyVersion = rpmInfo.version || update.version;
                     syncTriggerBadge({ available: true, ready: true, version: readyVersion });
                     status.textContent = `A versão ${readyVersion} foi baixada e verificada. Clique em Instalar e reiniciar para aplicar.`;
-                    setAction("Instalar e reiniciar", "install");
+                    setAction("Instalar e reiniciar", resolveUpdateAction({ hasUpdate: true, isDownloaded }));
                     return;
                 } finally {
                     if (typeof unlisten === "function") {
@@ -90,14 +100,9 @@ export function setupUpdater() {
             });
             isDownloaded = true;
             syncTriggerBadge({ available: true, ready: true, version: update.version });
-            status.textContent = `A versão ${update.version} foi baixada. Você pode instalar e reiniciar agora ou fechar para instalar depois.`;
-            setAction("Instalar e reiniciar", "install");
+            status.textContent = `A versão ${update.version} foi baixada e verificada. Clique em Instalar e reiniciar para aplicar.`;
+            setAction("Instalar e reiniciar", resolveUpdateAction({ hasUpdate: true, isDownloaded }));
         } catch (error) {
-            if (silentFallback && update) {
-                status.textContent = `A versão ${update.version} está disponível.`;
-                setAction(`Baixar atualização ${update.version}`, "download");
-                return;
-            }
             status.textContent = `Não foi possível baixar a atualização: ${String(error)}`;
             setAction("Tentar baixar novamente", "download");
         }
@@ -146,18 +151,22 @@ export function setupUpdater() {
             if (!update) {
                 syncTriggerBadge();
                 status.textContent = "O VoxCraft Studio já está atualizado.";
-                setAction("Verificar novamente", "check");
+                setAction("Verificar novamente", resolveUpdateAction({ hasUpdate: false, isDownloaded }));
                 return;
             }
 
             syncTriggerBadge({ available: true, ready: false, version: update.version });
-            status.textContent = `A versão ${update.version} está disponível.`;
-            setAction(`Baixar atualização ${update.version}`, "download");
+            status.textContent = `A versão ${update.version} está disponível. Clique abaixo para baixar a atualização.`;
+            setAction(
+                `Baixar atualização ${update.version}`,
+                resolveUpdateAction({ hasUpdate: true, isDownloaded }),
+            );
 
             if (shouldAutoDownloadOnCheck({ auto, hasUpdate: true, isDownloaded })) {
-                await performDownload({ silentFallback: true });
+                await performDownload();
             }
         } catch (error) {
+            syncTriggerBadge();
             status.textContent = `Não foi possível verificar atualizações: ${String(error)}`;
             setAction("Tentar novamente", "check");
         } finally {
@@ -219,7 +228,7 @@ export function setupUpdater() {
         }
     });
 
-    status.textContent = "As atualizações são verificadas automaticamente ao iniciar.";
+    status.textContent = "O app verifica novas versões ao iniciar e apenas avisa quando houver atualização disponível.";
     setAction("Verificar agora", "check");
 
     if (import.meta.env.PROD) {

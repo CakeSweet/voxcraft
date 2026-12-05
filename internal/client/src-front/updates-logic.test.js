@@ -4,6 +4,7 @@ import {
     computeProgressPercent,
     formatDownloadProgressText,
     isRpmTarget,
+    resolveUpdateAction,
     shouldAutoDownloadOnCheck,
 } from "./updates-logic.js";
 
@@ -28,10 +29,10 @@ test("formatDownloadProgressText formats percentage when content length is known
     assert.equal(formatDownloadProgressText(500, 0), "Baixando a atualização…");
 });
 
-test("shouldAutoDownloadOnCheck only auto-downloads on background startup check", () => {
+test("shouldAutoDownloadOnCheck never auto-downloads without explicit user action", () => {
     assert.equal(
         shouldAutoDownloadOnCheck({ auto: true, hasUpdate: true, isDownloaded: false }),
-        true,
+        false,
     );
     assert.equal(
         shouldAutoDownloadOnCheck({ auto: true, hasUpdate: true, isDownloaded: true }),
@@ -45,4 +46,10 @@ test("shouldAutoDownloadOnCheck only auto-downloads on background startup check"
         shouldAutoDownloadOnCheck({ auto: true, hasUpdate: false, isDownloaded: false }),
         false,
     );
+});
+
+test("resolveUpdateAction follows explicit check -> download -> install lifecycle", () => {
+    assert.equal(resolveUpdateAction({ hasUpdate: false, isDownloaded: false }), "check");
+    assert.equal(resolveUpdateAction({ hasUpdate: true, isDownloaded: false }), "download");
+    assert.equal(resolveUpdateAction({ hasUpdate: true, isDownloaded: true }), "install");
 });
