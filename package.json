@@ -1,7 +1,7 @@
 {
   "name": "voxcraft-studio",
   "private": true,
-  "version": "2.5.12",
+  "version": "2.5.13",
   "type": "module",
   "scripts": {
     "dev": "vite internal/client --host 0.0.0.0 --port 3000",
