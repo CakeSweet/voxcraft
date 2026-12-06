@@ -3,6 +3,21 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setupHotkeyFeedback } from "./hotkey-feedback.js";
 import {
+    HOTKEY_MODIFIER_ORDER,
+    eventHotkeyKey,
+    formatHotkey,
+    hotkeyModifiersFromEvent,
+    hotkeyParts,
+    isBrowserNavigationMouseButton,
+    isMouseHotkey,
+    matchesHotkeyEvent,
+    modifierKeyFromEvent,
+    mouseButtonTokenFromEvent,
+    normalizeHotkey,
+    normalizeHotkeyKey,
+    normalizeOptionalHotkey,
+} from "./hotkey-logic.js";
+import {
     beginHotkeyPress,
     clampPttDelayMs,
     completeHotkeyRelease,
@@ -494,7 +509,6 @@ let meterElements = null;
 const lastMeterDisplay = { inputWidth: "", outputWidth: "", inputText: "", outputText: "" };
 let captureHotkey = false;
 let hotkey = localStorage.getItem("voxcraft-hotkey") || "F9";
-const HOTKEY_MODIFIER_ORDER = ["CTRL", "ALT", "SHIFT", "SUPER"];
 let pttState = createPttState();
 let hotkeyReleaseTimer = null;
 let registeredHotkey = null;
@@ -532,160 +546,12 @@ let soundpadLocalPlayToken = 0;
 let trimOpenToken = 0;
 let trimState = null;
 
-function normalizeHotkeyKey(key) {
-    const value = String(key).trim();
-    if (/^[a-z]$/i.test(value)) return `Key${value.toUpperCase()}`;
-    if (/^\d$/.test(value)) return `Digit${value}`;
-
-    const aliases = {
-        " ": "Space",
-        "`": "Backquote",
-        "\\": "Backslash",
-        "[": "BracketLeft",
-        "]": "BracketRight",
-        ",": "Comma",
-        "=": "Equal",
-        "-": "Minus",
-        ".": "Period",
-        "'": "Quote",
-        ";": "Semicolon",
-        "/": "Slash",
-        Esc: "Escape",
-        Return: "Enter",
-        Left: "ArrowLeft",
-        Right: "ArrowRight",
-        Up: "ArrowUp",
-        Down: "ArrowDown",
-        Page_Up: "PageUp",
-        Page_Down: "PageDown",
-        Caps_Lock: "CapsLock",
-        Num_Lock: "NumLock",
-        Scroll_Lock: "ScrollLock",
-        Bracketleft: "BracketLeft",
-        Bracketright: "BracketRight",
-        comma: "Comma",
-        equal: "Equal",
-        minus: "Minus",
-        period: "Period",
-        apostrophe: "Quote",
-        semicolon: "Semicolon",
-        slash: "Slash",
-    };
-    return aliases[value] || value;
-}
-
-function normalizeOptionalHotkey(shortcut) {
-    const raw = String(shortcut ?? "");
-    const original = raw === " " ? "Space" : raw.trim();
-    if (!original) return "";
-    const tokens = original === "+"
-        ? ["SHIFT", "Equal"]
-        : original.split("+").map((token) => token.trim()).filter(Boolean);
-    const modifiers = new Set();
-    let key = null;
-    const modifierAliases = {
-        CTRL: "CTRL", CONTROL: "CTRL",
-        ALT: "ALT", OPTION: "ALT",
-        SHIFT: "SHIFT",
-        SUPER: "SUPER", META: "SUPER", CMD: "SUPER", COMMAND: "SUPER",
-    };
-
-    for (const token of tokens) {
-        const modifier = modifierAliases[token.toUpperCase()];
-        if (modifier) {
-            modifiers.add(modifier);
-        } else if (key === null) {
-            key = normalizeHotkeyKey(token);
-        } else {
-            return "";
-        }
-    }
-    if (!key) return "";
-    return [...HOTKEY_MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier)), key].join("+");
-}
-
-function normalizeHotkey(shortcut) {
-    return normalizeOptionalHotkey(shortcut) || "F9";
-}
-
-function hotkeyParts(shortcut) {
-    const normalized = normalizeOptionalHotkey(shortcut);
-    if (!normalized) return { key: "", modifiers: new Set() };
-    const tokens = normalized.split("+");
-    return {
-        key: tokens.at(-1),
-        modifiers: new Set(tokens.slice(0, -1)),
-    };
-}
-
-function formatHotkey(shortcut) {
-    const { key, modifiers } = hotkeyParts(shortcut);
-    const labels = { CTRL: "Ctrl", ALT: "Alt", SHIFT: "Shift", SUPER: "Super" };
-    const keyLabels = {
-        ArrowDown: "Down",
-        ArrowLeft: "Left",
-        ArrowRight: "Right",
-        ArrowUp: "Up",
-        Backspace: "Backspace",
-        Backquote: "`",
-        Backslash: "\\",
-        BracketLeft: "[",
-        BracketRight: "]",
-        Comma: ",",
-        Equal: "=",
-        Minus: "-",
-        PageDown: "Page Down",
-        PageUp: "Page Up",
-        Period: ".",
-        Quote: "'",
-        Semicolon: ";",
-        Slash: "/",
-        Space: "Space",
-    };
-    const displayKey = keyLabels[key]
-        || key.replace(/^Key([A-Z])$/, "$1").replace(/^Digit([0-9])$/, "$1");
-    return [
-        ...HOTKEY_MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier)).map((modifier) => labels[modifier]),
-        displayKey,
-    ].join("+");
-}
-
-function hotkeyModifiersFromEvent(event) {
-    return [
-        event.ctrlKey && "CTRL",
-        event.altKey && "ALT",
-        event.shiftKey && "SHIFT",
-        event.metaKey && "SUPER",
-    ].filter(Boolean);
-}
-
-function modifierKeyFromEvent(event) {
-    if (["Control", "ControlLeft", "ControlRight"].includes(event.key)
-        || /^Control(Left|Right)$/.test(event.code)) return "CTRL";
-    if (["Alt", "AltLeft", "AltRight", "AltGraph"].includes(event.key)
-        || /^Alt(Left|Right)$/.test(event.code)) return "ALT";
-    if (["Shift", "ShiftLeft", "ShiftRight"].includes(event.key)
-        || /^Shift(Left|Right)$/.test(event.code)) return "SHIFT";
-    if (["Meta", "MetaLeft", "MetaRight", "OS"].includes(event.key)
-        || /^(Meta|OS)(Left|Right)?$/.test(event.code)) return "SUPER";
-    return null;
-}
-
 function formatHotkeyCapture(modifiers) {
     const labels = { CTRL: "Ctrl", ALT: "Alt", SHIFT: "Shift", SUPER: "Super" };
     const prefix = HOTKEY_MODIFIER_ORDER
         .filter((modifier) => modifiers.includes(modifier))
         .map((modifier) => labels[modifier]);
     return prefix.length ? `${prefix.join("+")}+…` : t("key_capture");
-}
-
-function matchesHotkeyEvent(event, shortcut) {
-    const { key, modifiers } = hotkeyParts(shortcut);
-    const eventKey = event.code || normalizeHotkeyKey(event.key);
-    const eventModifiers = hotkeyModifiersFromEvent(event);
-    return eventKey === key
-        && eventModifiers.length === modifiers.size
-        && eventModifiers.every((modifier) => modifiers.has(modifier));
 }
 
 function t(key) {
@@ -2934,32 +2800,56 @@ function configureGlobalHotkey() {
                 });
             }
             const previous = registeredHotkey;
+            let nextRegisteredHotkey = registeredHotkey;
+            let nextHotkeyError = "";
             portalHotkeyDescription = "";
             soundpadPortalDescriptions = {};
             soundpadLocalOnlyIds = new Set();
             if (previous || desiredHotkey || soundpadRegisteredKeySig || nextSoundpadSig) {
                 waylandHotkeys ??= await invoke("is_wayland_session");
                 if (waylandHotkeys) {
-                    registeredHotkey = null;
-                    const portalResult = await invoke("set_wayland_global_shortcut", {
-                        shortcut: desiredHotkey,
-                        soundpadShortcuts: activeSoundpadEntries,
-                    });
-                    portalHotkeyDescription = portalResult?.bypassDescription || "";
-                    soundpadPortalDescriptions = portalResult?.soundpadDescriptions || {};
-                    activeSoundpadEntries.forEach((entry) => {
-                        if (!soundpadPortalDescriptions[entry.id]) {
-                            soundpadLocalOnlyIds.add(entry.id);
+                    nextRegisteredHotkey = null;
+                    const desiredMouseBypass = Boolean(desiredHotkey && isMouseHotkey(desiredHotkey));
+                    const desiredPortalBypass = desiredMouseBypass ? null : desiredHotkey;
+                    if (desiredMouseBypass) {
+                        nextHotkeyError = "Botões do mouse funcionam apenas com a janela focada nesta plataforma.";
+                    }
+                    try {
+                        const portalResult = await invoke("set_wayland_global_shortcut", {
+                            shortcut: desiredPortalBypass,
+                            soundpadShortcuts: activeSoundpadEntries,
+                        });
+                        portalHotkeyDescription = portalResult?.bypassDescription || "";
+                        soundpadPortalDescriptions = portalResult?.soundpadDescriptions || {};
+                        if (desiredPortalBypass && portalHotkeyDescription) {
+                            nextRegisteredHotkey = desiredPortalBypass;
+                        } else if (desiredPortalBypass) {
+                            nextHotkeyError = "Atalho global indisponível no portal Wayland.";
                         }
-                    });
+                        activeSoundpadEntries.forEach((entry) => {
+                            if (!soundpadPortalDescriptions[entry.id]) {
+                                soundpadLocalOnlyIds.add(entry.id);
+                            }
+                        });
+                    } catch (error) {
+                        nextHotkeyError = String(error);
+                        activeSoundpadEntries.forEach((entry) => soundpadLocalOnlyIds.add(entry.id));
+                    }
                 } else {
                     if (previous && previous !== desiredHotkey) {
                         await invoke("configure_native_hotkey", { shortcut: previous, enabled: false });
-                        registeredHotkey = null;
+                        nextRegisteredHotkey = null;
                     }
-                    if (desiredHotkey && previous !== desiredHotkey) {
-                        await invoke("configure_native_hotkey", { shortcut: desiredHotkey, enabled: true });
-                        registeredHotkey = desiredHotkey;
+                    if (!desiredHotkey) {
+                        nextRegisteredHotkey = null;
+                    } else if (previous !== desiredHotkey || hotkeyGlobalError) {
+                        try {
+                            await invoke("configure_native_hotkey", { shortcut: desiredHotkey, enabled: true });
+                            nextRegisteredHotkey = desiredHotkey;
+                        } catch (error) {
+                            nextRegisteredHotkey = null;
+                            nextHotkeyError = String(error);
+                        }
                     }
                     const soundpadErrors = await invoke("configure_soundpad_hotkeys", {
                         entries: activeSoundpadEntries,
@@ -2968,10 +2858,11 @@ function configureGlobalHotkey() {
                 }
             }
             releaseHeldHotkey(true);
-            registeredHotkey = desiredHotkey;
+            registeredHotkey = nextRegisteredHotkey;
             soundpadRegisteredKeySig = nextSoundpadSig;
-            hotkeyGlobalError = "";
+            hotkeyGlobalError = nextHotkeyError;
         } catch (error) {
+            registeredHotkey = null;
             hotkeyGlobalError = String(error);
             activeSoundpadEntries.forEach((entry) => soundpadLocalOnlyIds.add(entry.id));
             console.error("Não foi possível configurar o atalho global:", error);
@@ -3051,6 +2942,22 @@ function setupHotkey() {
         setEchoLingerDelayMs(hotkeyDelayControl.value);
     });
 
+    let suppressMouseUpButton = null;
+    const commitSoundpadShortcutCapture = (captured) => {
+        const targetId = captureSoundpadId;
+        finishSoundpadCapture();
+        if (!captured || !targetId) return;
+        if (hotkeyEnabledControl.checked && captured === hotkey) {
+            void showMessage({ title: t("notice"), message: t("soundpad_hotkey_conflict") });
+            return;
+        }
+        void coreRequest("soundpad_set_shortcut", { id: targetId, shortcut: captured })
+            .then((res) => {
+                if (res?.state) applySoundpadState(res.state);
+            })
+            .catch((error) => showMessage({ title: t("notice"), message: String(error) }));
+    };
+
     window.addEventListener("keydown", (event) => {
         if (captureSoundpadId !== null) {
             event.preventDefault();
@@ -3067,19 +2974,7 @@ function setupHotkey() {
                 return;
             }
             const key = normalizeHotkeyKey(event.code || event.key);
-            const captured = normalizeOptionalHotkey([...modifiers, key].join("+"));
-            const targetId = captureSoundpadId;
-            finishSoundpadCapture();
-            if (!captured) return;
-            if (hotkeyEnabledControl.checked && captured === hotkey) {
-                void showMessage({ title: t("notice"), message: t("soundpad_hotkey_conflict") });
-                return;
-            }
-            void coreRequest("soundpad_set_shortcut", { id: targetId, shortcut: captured })
-                .then((res) => {
-                    if (res?.state) applySoundpadState(res.state);
-                })
-                .catch((error) => showMessage({ title: t("notice"), message: String(error) }));
+            commitSoundpadShortcutCapture(normalizeOptionalHotkey([...modifiers, key].join("+")));
             return;
         }
         if (captureHotkey) {
@@ -3140,13 +3035,82 @@ function setupHotkey() {
         }
         const modifier = modifierKeyFromEvent(event);
         const { key, modifiers } = hotkeyParts(hotkey);
-        const eventKey = event.code || normalizeHotkeyKey(event.key);
+        const eventKey = eventHotkeyKey(event);
         if (registeredHotkey !== hotkey && pttState.hotkeyDown
             && (eventKey === key || (modifier && modifiers.has(modifier)))) {
             releaseHeldHotkey();
         }
     });
+    window.addEventListener("mousedown", (event) => {
+        if (isBrowserNavigationMouseButton(event.button)) {
+            event.preventDefault();
+        }
+        const mouseToken = mouseButtonTokenFromEvent(event);
+        if (!mouseToken) return;
+
+        if (captureSoundpadId !== null) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            suppressMouseUpButton = event.button;
+            const modifiers = hotkeyModifiersFromEvent(event);
+            commitSoundpadShortcutCapture(normalizeOptionalHotkey([...modifiers, mouseToken].join("+")));
+            return;
+        }
+        if (captureHotkey) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            suppressMouseUpButton = event.button;
+            const modifiers = hotkeyModifiersFromEvent(event);
+            hotkey = normalizeHotkey([...modifiers, mouseToken].join("+"));
+            localStorage.setItem("voxcraft-hotkey", hotkey);
+            finishCapture();
+            return;
+        }
+
+        const matchedClip = soundpadItems.find((item) => {
+            if (!item.shortcut) return false;
+            if (!matchesHotkeyEvent(event, item.shortcut)) return false;
+            const isBrowserMode = !("__TAURI_INTERNALS__" in window);
+            return isBrowserMode || Boolean(hotkeyGlobalError) || soundpadLocalOnlyIds.has(item.id);
+        });
+        if (matchedClip) {
+            event.preventDefault();
+            void triggerSoundpadClip(matchedClip.id, { stopIfPlaying: false });
+            return;
+        }
+
+        if (registeredHotkey === hotkey
+            || !hotkeyEnabledControl.checked
+            || !matchesHotkeyEvent(event, hotkey)) return;
+        event.preventDefault();
+        pressHotkey();
+    }, true);
+    window.addEventListener("mouseup", (event) => {
+        if (isBrowserNavigationMouseButton(event.button)) {
+            event.preventDefault();
+        }
+        if (suppressMouseUpButton === event.button) {
+            suppressMouseUpButton = null;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        const mouseToken = mouseButtonTokenFromEvent(event);
+        if (!mouseToken) return;
+        if (registeredHotkey !== hotkey && pttState.hotkeyDown
+            && mouseToken === hotkeyParts(hotkey).key) {
+            event.preventDefault();
+            releaseHeldHotkey();
+        }
+    }, true);
+    window.addEventListener("auxclick", (event) => {
+        if (isBrowserNavigationMouseButton(event.button)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    }, true);
     window.addEventListener("blur", () => {
+        suppressMouseUpButton = null;
         if (captureSoundpadId !== null) finishSoundpadCapture();
         if (registeredHotkey !== hotkey) releaseHeldHotkey();
     });

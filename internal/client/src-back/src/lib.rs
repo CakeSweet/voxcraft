@@ -17,6 +17,7 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 mod autostart;
+mod mouse_hotkey;
 mod single_instance;
 mod tray;
 mod updater;
@@ -400,11 +401,18 @@ fn emit_hotkey(app: &tauri::AppHandle, state: &str) {
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 async fn configure_native_hotkey(
     app: tauri::AppHandle,
+    mouse_hotkeys: State<'_, mouse_hotkey::MouseHotkeyManager>,
     shortcut: String,
     enabled: bool,
 ) -> Result<(), String> {
     if is_wayland_session() {
         return Err("atalhos nativos indisponíveis nesta sessão Wayland".into());
+    }
+    if mouse_hotkey::is_mouse_shortcut(&shortcut) {
+        return mouse_hotkeys.set_bypass(&app, if enabled { Some(shortcut.as_str()) } else { None });
+    }
+    if enabled {
+        let _ = mouse_hotkeys.set_bypass(&app, None);
     }
     let manager = app.global_shortcut();
     let result = if enabled {
@@ -444,6 +452,7 @@ struct WaylandShortcutsResult {
 async fn configure_soundpad_hotkeys(
     app: tauri::AppHandle,
     state: State<'_, SoundpadShortcutState>,
+    mouse_hotkeys: State<'_, mouse_hotkey::MouseHotkeyManager>,
     entries: Vec<SoundpadShortcutEntry>,
 ) -> Result<HashMap<String, String>, String> {
     if is_wayland_session() {
@@ -458,10 +467,15 @@ async fn configure_soundpad_hotkeys(
         let _ = manager.unregister(previous.as_str());
     }
     let mut errors = HashMap::new();
+    let mut mouse_entries = Vec::new();
     for entry in entries {
         let shortcut = entry.shortcut.trim().to_string();
         let sound_id = entry.id.trim().to_string();
         if shortcut.is_empty() || sound_id.is_empty() {
+            continue;
+        }
+        if mouse_hotkey::is_mouse_shortcut(&shortcut) {
+            mouse_entries.push((sound_id, shortcut));
             continue;
         }
         let emit_id = sound_id.clone();
@@ -476,6 +490,7 @@ async fn configure_soundpad_hotkeys(
             }
         }
     }
+    errors.extend(mouse_hotkeys.set_soundpad(&app, &mouse_entries));
     Ok(errors)
 }
 
@@ -924,6 +939,7 @@ pub fn run() {
             app.manage(core);
             app.manage(updater::PendingRpmUpdate::default());
             app.manage(SoundpadShortcutState::default());
+            app.manage(mouse_hotkey::MouseHotkeyManager::default());
             #[cfg(target_os = "linux")]
             app.manage(PortalShortcutState::default());
 
@@ -992,6 +1008,7 @@ pub fn run() {
             }
             app_handle.state::<Arc<CoreState>>().shutdown();
             app_handle.state::<updater::PendingRpmUpdate>().clear();
+            app_handle.state::<mouse_hotkey::MouseHotkeyManager>().shutdown();
             #[cfg(target_os = "linux")]
             app_handle.state::<PortalShortcutState>().shutdown();
         }
