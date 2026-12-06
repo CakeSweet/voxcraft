@@ -188,11 +188,37 @@ export function setupUpdater() {
         }
     }
 
+    let isInstalled = false;
+
+    async function restartAfterInstall() {
+        if (busy) return;
+
+        busy = true;
+        button.disabled = true;
+        let restarting = false;
+        try {
+            status.textContent = "Atualização instalada. Reiniciando…";
+            setAction("Reiniciando…", "restart");
+            await invoke("restart_app");
+            restarting = true;
+        } catch (error) {
+            const message = String(error);
+            status.textContent = `Atualização instalada, mas não foi possível reiniciar automaticamente: ${message}. Feche e abra o VoxCraft Studio novamente.`;
+            setAction("Tentar reiniciar novamente", "restart");
+        } finally {
+            if (!restarting) {
+                busy = false;
+                button.disabled = false;
+            }
+        }
+    }
+
     async function installUpdate() {
         if (busy || !update || !isDownloaded) return;
 
         busy = true;
         button.disabled = true;
+        let restarting = false;
         try {
             status.textContent = "Instalando a atualização…";
             setAction("Instalando…", "install");
@@ -201,25 +227,37 @@ export function setupUpdater() {
             } else {
                 await update.install();
             }
+            isInstalled = true;
             status.textContent = "Atualização instalada. Reiniciando…";
+            setAction("Reiniciando…", "restart");
             await invoke("restart_app");
+            restarting = true;
         } catch (error) {
             const message = String(error);
-            status.textContent = `Não foi possível instalar a atualização: ${message}`;
-            if (isRpmTarget(currentTarget) && /não foi encontrado|baixe a atualização novamente/i.test(message)) {
-                isDownloaded = false;
-                setAction("Baixar atualização novamente", "download");
+            if (isInstalled) {
+                status.textContent = `Atualização instalada, mas não foi possível reiniciar automaticamente: ${message}. Feche e abra o VoxCraft Studio novamente.`;
+                setAction("Tentar reiniciar novamente", "restart");
             } else {
-                setAction("Tentar instalar novamente", "install");
+                status.textContent = `Não foi possível instalar a atualização: ${message}`;
+                if (isRpmTarget(currentTarget) && /não foi encontrado|baixe a atualização novamente/i.test(message)) {
+                    isDownloaded = false;
+                    setAction("Baixar atualização novamente", "download");
+                } else {
+                    setAction("Tentar instalar novamente", "install");
+                }
             }
         } finally {
-            busy = false;
-            button.disabled = false;
+            if (!restarting) {
+                busy = false;
+                button.disabled = false;
+            }
         }
     }
 
     button.addEventListener("click", () => {
-        if (button.dataset.action === "install") {
+        if (button.dataset.action === "restart") {
+            void restartAfterInstall();
+        } else if (button.dataset.action === "install") {
             void installUpdate();
         } else if (button.dataset.action === "download") {
             void downloadUpdate();

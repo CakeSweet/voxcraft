@@ -63,7 +63,7 @@
     -moz-osx-font-smoothing: grayscale;
 
     --window-bg: #030508;
-    --window-radius: 0px;
+    --window-radius: 8px;
     --window-titlebar-height: 36px;
     --window-border: #2b2b2e;
     --panel-bg: #090c12;
@@ -220,7 +220,7 @@ select {
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--window-border);
-    border-radius: 0;
+    border-radius: var(--window-radius);
     background: var(--window-bg);
 }
 

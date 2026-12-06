@@ -342,6 +342,7 @@ mod platform {
     pub(super) struct PlatformGuard {
         listener: Option<UnixListener>,
         socket_path: Option<PathBuf>,
+        listener_started: bool,
     }
 
     impl PlatformGuard {
@@ -353,6 +354,7 @@ mod platform {
             let Some(listener) = self.listener.take() else {
                 return;
             };
+            self.listener_started = true;
             std::thread::spawn(move || {
                 for stream in listener.incoming() {
                     if stopping.load(Ordering::Acquire) {
@@ -373,9 +375,16 @@ mod platform {
         }
 
         pub(super) fn shutdown(&mut self) {
+            let _ = self.listener.take();
+            let was_started = self.listener_started;
+            self.listener_started = false;
             if let Some(path) = self.socket_path.take() {
-                if let Ok(mut stream) = UnixStream::connect(&path) {
-                    let _ = stream.write_all(b"STOP\n");
+                if was_started {
+                    if let Ok(mut stream) = UnixStream::connect(&path) {
+                        let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
+                        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+                        let _ = stream.write_all(b"STOP\n");
+                    }
                 }
                 let _ = fs::remove_file(&path);
             }
@@ -419,6 +428,7 @@ mod platform {
                 platform: PlatformGuard {
                     listener: Some(listener),
                     socket_path: Some(path),
+                    listener_started: false,
                 },
             }),
             Err(err) if err.kind() == ErrorKind::AddrInUse => {
@@ -433,6 +443,7 @@ mod platform {
                         platform: PlatformGuard {
                             listener: Some(listener),
                             socket_path: Some(path),
+                            listener_started: false,
                         },
                     }),
                     Err(_) => {
@@ -444,6 +455,7 @@ mod platform {
                                 platform: PlatformGuard {
                                     listener: None,
                                     socket_path: None,
+                                    listener_started: false,
                                 },
                             })
                         }
@@ -455,6 +467,7 @@ mod platform {
                 platform: PlatformGuard {
                     listener: None,
                     socket_path: None,
+                    listener_started: false,
                 },
             }),
         }

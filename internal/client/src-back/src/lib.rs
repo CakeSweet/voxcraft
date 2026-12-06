@@ -889,6 +889,60 @@ fn apply_windows_window_style(window: &tauri::WebviewWindow) {
     }
 }
 
+struct AppExiting(Arc<AtomicBool>);
+
+impl AppExiting {
+    fn new(flag: Arc<AtomicBool>) -> Self {
+        Self(flag)
+    }
+
+    fn mark_exiting(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    fn is_exiting(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+struct InstanceGuardState(Arc<Mutex<Option<single_instance::InstanceGuard>>>);
+
+impl InstanceGuardState {
+    fn new(guard: Arc<Mutex<Option<single_instance::InstanceGuard>>>) -> Self {
+        Self(guard)
+    }
+
+    fn shutdown(&self) {
+        if let Ok(mut guard_slot) = self.0.lock() {
+            if let Some(mut guard) = guard_slot.take() {
+                guard.shutdown();
+            }
+        }
+    }
+}
+
+pub(crate) fn shutdown_runtime_resources(app: &tauri::AppHandle) {
+    if let Some(exiting) = app.try_state::<AppExiting>() {
+        exiting.mark_exiting();
+    }
+    if let Some(guard) = app.try_state::<InstanceGuardState>() {
+        guard.shutdown();
+    }
+    if let Some(core) = app.try_state::<Arc<CoreState>>() {
+        core.shutdown();
+    }
+    if let Some(pending_rpm) = app.try_state::<updater::PendingRpmUpdate>() {
+        pending_rpm.clear();
+    }
+    if let Some(mouse_hotkeys) = app.try_state::<mouse_hotkey::MouseHotkeyManager>() {
+        mouse_hotkeys.shutdown();
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(portal_shortcuts) = app.try_state::<PortalShortcutState>() {
+        portal_shortcuts.shutdown();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let instance_guard = match single_instance::acquire() {
@@ -927,8 +981,14 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
+                    let exiting = window
+                        .app_handle()
+                        .try_state::<AppExiting>()
+                        .is_some_and(|state| state.is_exiting());
+                    if !exiting {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
                 }
             }
         })
@@ -936,6 +996,8 @@ pub fn run() {
             let core = Arc::new(CoreState::new());
             // The Windows updater clears Tauri resources before exiting to run NSIS.
             app.resources_table().add(CoreShutdown(Arc::clone(&core)));
+            app.manage(AppExiting::new(Arc::clone(&setup_exiting)));
+            app.manage(InstanceGuardState::new(Arc::clone(&setup_guard)));
             app.manage(core);
             app.manage(updater::PendingRpmUpdate::default());
             app.manage(SoundpadShortcutState::default());
@@ -1000,17 +1062,13 @@ pub fn run() {
         .expect("erro ao iniciar VoxCraft Studio");
     app.run(move |app_handle, event| {
         if matches!(event, tauri::RunEvent::Exit) {
+            shutdown_runtime_resources(app_handle);
             app_exiting.store(true, Ordering::Release);
             if let Ok(mut guard_slot) = instance_guard.lock() {
                 if let Some(mut guard) = guard_slot.take() {
                     guard.shutdown();
                 }
             }
-            app_handle.state::<Arc<CoreState>>().shutdown();
-            app_handle.state::<updater::PendingRpmUpdate>().clear();
-            app_handle.state::<mouse_hotkey::MouseHotkeyManager>().shutdown();
-            #[cfg(target_os = "linux")]
-            app_handle.state::<PortalShortcutState>().shutdown();
         }
     });
 }

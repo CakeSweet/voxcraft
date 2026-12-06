@@ -1,4 +1,11 @@
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::Mutex,
+    time::Duration,
+};
+use tauri::Manager;
 
 #[derive(Debug)]
 struct StagedRpmUpdate {
@@ -86,9 +93,170 @@ pub(super) fn updater_target() -> Option<String> {
     }
 }
 
+fn strip_deleted_suffix(path: &Path) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
+        let bytes = path.as_os_str().as_bytes();
+        if let Some(stripped) = bytes.strip_suffix(b" (deleted)") {
+            return PathBuf::from(OsString::from_vec(stripped.to_vec()));
+        }
+        path.to_path_buf()
+    }
+
+    #[cfg(not(unix))]
+    {
+        if let Some(stripped) = path
+            .to_str()
+            .and_then(|value| value.strip_suffix(" (deleted)"))
+        {
+            return PathBuf::from(stripped);
+        }
+        path.to_path_buf()
+    }
+}
+
+fn is_launchable_executable(path: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        is_executable_file(path)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        path.is_file()
+    }
+}
+
+fn select_restart_executable<F>(
+    appimage: Option<OsString>,
+    current_exe: Option<PathBuf>,
+    arg0: Option<OsString>,
+    fallback_candidates: &[PathBuf],
+    is_valid: F,
+) -> Option<PathBuf>
+where
+    F: Fn(&Path) -> bool,
+{
+    if let Some(appimage_path) = appimage.filter(|value| !value.is_empty()) {
+        let candidate = PathBuf::from(appimage_path);
+        if is_valid(&candidate) {
+            return Some(candidate);
+        }
+    }
+
+    if let Some(exe) = current_exe {
+        let cleaned = strip_deleted_suffix(&exe);
+        if is_valid(&cleaned) {
+            return Some(cleaned);
+        }
+        if cleaned != exe && is_valid(&exe) {
+            return Some(exe);
+        }
+    }
+
+    if let Some(arg0_val) = arg0.filter(|value| !value.is_empty()) {
+        let candidate = PathBuf::from(&arg0_val);
+        if candidate.components().count() > 1 && is_valid(&candidate) {
+            return Some(candidate);
+        }
+    }
+
+    for candidate in fallback_candidates {
+        if is_valid(candidate) {
+            return Some(candidate.clone());
+        }
+    }
+
+    None
+}
+
+fn resolve_restart_executable() -> Result<PathBuf, String> {
+    #[cfg(target_os = "linux")]
+    let appimage = std::env::var_os("APPIMAGE");
+    #[cfg(not(target_os = "linux"))]
+    let appimage: Option<OsString> = None;
+
+    let current_exe = std::env::current_exe().ok();
+    let arg0 = std::env::args_os().next();
+
+    let mut fallbacks: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(arg0_name) = arg0
+            .as_deref()
+            .and_then(|value| Path::new(value).file_name())
+            .and_then(std::ffi::OsStr::to_str)
+        {
+            if let Some(found) = find_executable_in_path(arg0_name) {
+                fallbacks.push(found);
+            }
+        }
+        if let Some(found) = find_executable_in_path("voxcraft-app") {
+            fallbacks.push(found);
+        }
+        fallbacks.push(PathBuf::from("/usr/bin/voxcraft-app"));
+        fallbacks.push(PathBuf::from("/usr/local/bin/voxcraft-app"));
+    }
+
+    select_restart_executable(
+        appimage,
+        current_exe,
+        arg0,
+        &fallbacks,
+        is_launchable_executable,
+    )
+    .ok_or_else(|| "não foi possível localizar o executável atualizado do VoxCraft Studio".into())
+}
+
 #[tauri::command]
-pub(super) fn restart_app(app: tauri::AppHandle) {
-    app.restart();
+pub(super) async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+    let executable = resolve_restart_executable()?;
+    let launch_args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let app_for_shutdown = app.clone();
+
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        // Release single-instance IPC/lock and stop the Python DSP core BEFORE spawning
+        // the updated binary, otherwise the new instance exits as AlreadyRunning or
+        // collides with the active virtual audio sink.
+        crate::shutdown_runtime_resources(&app_for_shutdown);
+
+        let mut command = Command::new(&executable);
+        command
+            .args(&launch_args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        command.spawn().map_err(|error| {
+            format!(
+                "não foi possível iniciar a nova versão ({}): {error}",
+                executable.display()
+            )
+        })?;
+
+        let hide_handle = app_for_shutdown.clone();
+        let _ = app_for_shutdown.run_on_main_thread(move || {
+            if let Some(window) = hide_handle.get_webview_window("main") {
+                let _ = window.hide();
+            }
+        });
+
+        // Allow this async Tauri command to reply cleanly before closing the GTK/WebView
+        // event loop, and force-exit after a short grace period if a toolkit hook stalls.
+        let exit_handle = app_for_shutdown.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            exit_handle.exit(0);
+            std::thread::sleep(Duration::from_millis(1500));
+            std::process::exit(0);
+        });
+
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("falha ao reiniciar o aplicativo: {error}"))?
 }
 
 #[cfg(target_os = "linux")]
@@ -611,5 +779,60 @@ mod tests {
         assert!(decode_minisign_signature(&b64_sig).is_ok());
         assert!(verify_rpm_signature(&b64_pub, &b64_sig, b"test").is_ok());
         assert!(verify_rpm_signature(&b64_pub, &b64_sig, b"tampered-rpm-bytes").is_err());
+    }
+}
+
+#[cfg(test)]
+mod restart_tests {
+    use super::{select_restart_executable, strip_deleted_suffix};
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn strips_linux_deleted_suffix_from_replaced_binary_path() {
+        assert_eq!(
+            strip_deleted_suffix(Path::new("/usr/bin/voxcraft-app (deleted)")),
+            PathBuf::from("/usr/bin/voxcraft-app")
+        );
+        assert_eq!(
+            strip_deleted_suffix(Path::new("/usr/bin/voxcraft-app")),
+            PathBuf::from("/usr/bin/voxcraft-app")
+        );
+    }
+
+    #[test]
+    fn resolves_replaced_binary_after_package_upgrade() {
+        let resolved = select_restart_executable(
+            None,
+            Some(PathBuf::from("/usr/bin/voxcraft-app (deleted)")),
+            Some(OsString::from("voxcraft-app")),
+            &[PathBuf::from("/usr/local/bin/voxcraft-app")],
+            |path| path == Path::new("/usr/bin/voxcraft-app"),
+        );
+        assert_eq!(resolved, Some(PathBuf::from("/usr/bin/voxcraft-app")));
+    }
+
+    #[test]
+    fn prefers_appimage_and_falls_back_to_installed_candidates() {
+        let appimage = select_restart_executable(
+            Some(OsString::from("/opt/VoxCraft.AppImage")),
+            Some(PathBuf::from("/tmp/.mount_vox/usr/bin/voxcraft-app")),
+            None,
+            &[],
+            |path| path == Path::new("/opt/VoxCraft.AppImage"),
+        );
+        assert_eq!(appimage, Some(PathBuf::from("/opt/VoxCraft.AppImage")));
+
+        let fallback = select_restart_executable(
+            None,
+            None,
+            Some(OsString::from("voxcraft-app")),
+            &[
+                PathBuf::from("/missing/voxcraft-app"),
+                PathBuf::from("/usr/bin/voxcraft-app"),
+            ],
+            |path| path == Path::new("/usr/bin/voxcraft-app"),
+        );
+        assert_eq!(fallback, Some(PathBuf::from("/usr/bin/voxcraft-app")));
     }
 }
