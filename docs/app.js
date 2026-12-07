@@ -132,7 +132,7 @@
       spec_privacy_label: "Execução",
       spec_privacy_val: "100% local / offline",
       hero_caption: "WASAPI, DirectSound & PipeWire / ALSA",
-      pipe_kicker: "01. Arquitetura de Áudio",
+      pipe_kicker: "Arquitetura de Áudio",
       pipe_title: "Projetado para voz limpa, baixa latência e controle total no desktop.",
       stage_1_label: "Captação & Supressão",
       stage_2_label: "Dinâmica & EQ",
@@ -149,13 +149,13 @@
       feat_3_title: "Roteamento para Discord, OBS e Jogos",
       feat_3_desc:
         "No Discord, OBS ou jogo, selecione CABLE Output no Windows. No Linux, selecione o microfone virtual criado pelo VoxCraft: CABLE Output (voxcraft-output na v2.3.4).",
-      presets_kicker: "02. Biblioteca Nativa",
+      presets_kicker: "Biblioteca Nativa",
       presets_title: "24 presets prontos de fábrica e vozes personalizadas ilimitadas.",
       bank_all: "Todos (24)",
       bank_0: "Estúdio & Modulação",
       bank_1: "Personagens",
       bank_2: "Sci-Fi & Rádio",
-      dl_kicker: "03. Instalação e Releases",
+      dl_kicker: "Instalação e Releases",
       dl_title: "Baixe a versão mais recente para o seu sistema.",
       dl_lead:
         "Cada release no GitHub publica instaladores versionados para Windows e pacotes nativos .deb e .rpm para distribuições Linux.",
@@ -163,6 +163,8 @@
       dl_all_releases: "Histórico de Releases",
       copy_cmd: "Copiar",
       copied_cmd: "Copiado",
+      theme_dark: "Escuro",
+      theme_light: "Claro",
       footer_note: "Modulador de voz desktop nativo em Python",
     },
     en: {
@@ -184,7 +186,7 @@
       spec_privacy_label: "Processing",
       spec_privacy_val: "100% local / offline",
       hero_caption: "WASAPI, DirectSound & PipeWire / ALSA",
-      pipe_kicker: "01. Audio Architecture",
+      pipe_kicker: "Audio Architecture",
       pipe_title: "Engineered for clean voice routing, low latency, and desktop reliability.",
       stage_1_label: "Capture & Denoise",
       stage_2_label: "Dynamics & EQ",
@@ -201,13 +203,13 @@
       feat_3_title: "Routing for Discord, OBS & Games",
       feat_3_desc:
         "In Discord, OBS, or your game, select CABLE Output on Windows. On Linux, select the virtual microphone created by VoxCraft: CABLE Output (voxcraft-output in v2.3.4).",
-      presets_kicker: "02. Built-in Library",
+      presets_kicker: "Built-in Library",
       presets_title: "24 factory voice presets plus unlimited custom profiles.",
       bank_all: "All (24)",
       bank_0: "Studio & Modulation",
       bank_1: "Characters",
       bank_2: "Sci-Fi & Radio",
-      dl_kicker: "03. Releases & Installation",
+      dl_kicker: "Releases & Installation",
       dl_title: "Get the latest build for your operating system.",
       dl_lead:
         "Every GitHub release ships versioned Windows installers alongside native .deb and .rpm packages for Linux.",
@@ -215,6 +217,8 @@
       dl_all_releases: "Release History",
       copy_cmd: "Copy",
       copied_cmd: "Copied",
+      theme_dark: "Dark",
+      theme_light: "Light",
       footer_note: "Native Python desktop voice modulator",
     },
     es: {
@@ -236,7 +240,7 @@
       spec_privacy_label: "Ejecución",
       spec_privacy_val: "100% local / offline",
       hero_caption: "WASAPI, DirectSound y PipeWire / ALSA",
-      pipe_kicker: "01. Arquitectura de Audio",
+      pipe_kicker: "Arquitectura de Audio",
       pipe_title: "Diseñado para voz limpia, baja latencia y estabilidad de escritorio.",
       stage_1_label: "Captura y Limpieza",
       stage_2_label: "Dinámica y EQ",
@@ -253,13 +257,13 @@
       feat_3_title: "Listo para Discord, OBS y Juegos",
       feat_3_desc:
         "En Discord, OBS o tu juego, selecciona CABLE Output en Windows. En Linux, selecciona el micrófono virtual creado por VoxCraft: CABLE Output (voxcraft-output en v2.3.4).",
-      presets_kicker: "02. Biblioteca Nativa",
+      presets_kicker: "Biblioteca Nativa",
       presets_title: "24 presets integrados y voces personalizadas ilimitadas.",
       bank_all: "Todos (24)",
       bank_0: "Estudio y Modulación",
       bank_1: "Personajes",
       bank_2: "Sci-Fi y Radio",
-      dl_kicker: "03. Instalación y Releases",
+      dl_kicker: "Instalación y Releases",
       dl_title: "Descarga la versión más reciente para tu sistema.",
       dl_lead:
         "Cada release publica instaladores versionados para Windows y paquetes nativos .deb y .rpm para Linux.",
@@ -267,6 +271,8 @@
       dl_all_releases: "Historial de Releases",
       copy_cmd: "Copiar",
       copied_cmd: "Copiado",
+      theme_dark: "Oscuro",
+      theme_light: "Claro",
       footer_note: "Modulador de voz de escritorio nativo en Python",
     },
   };
@@ -352,7 +358,6 @@
     const groups = filterIdx === null ? PRESET_GROUPS : [PRESET_GROUPS[filterIdx]].filter(Boolean);
     grid.classList.toggle("is-single", groups.length === 1);
 
-    let runningIndex = filterIdx === null ? 1 : filterIdx * 8 + 1;
     groups.forEach((group) => {
       const col = document.createElement("article");
       col.className = "preset-bank-col";
@@ -363,21 +368,14 @@
 
       group.items.forEach((it) => {
         const li = document.createElement("li");
-        const left = document.createElement("span");
-        left.className = "preset-item-name";
-        const num = document.createElement("span");
-        num.className = "preset-num mono tabular";
-        num.textContent = String(runningIndex).padStart(2, "0");
-        runningIndex += 1;
-
         const nameSpan = document.createElement("span");
+        nameSpan.className = "preset-item-name";
         nameSpan.textContent = it.name;
-        left.append(num, nameSpan);
 
         const tag = document.createElement("span");
         tag.className = "preset-tag mono tabular";
         tag.textContent = it.tag;
-        li.append(left, tag);
+        li.append(nameSpan, tag);
         ul.appendChild(li);
       });
 

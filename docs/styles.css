@@ -56,33 +56,33 @@
 
 :root,
 html[data-theme="oled"] {
-    --bg: #09090b;
-    --surface: #111114;
-    --surface-hover: #18181c;
-    --rule: #27272d;
-    --rule-soft: #1b1b20;
-    --text: #f4f3ef;
-    --text-body: #c9c8c2;
-    --text-muted: #93928c;
-    --accent: #f59e0b;
-    --accent-hover: #fbbf24;
-    --accent-ink: #09090b;
-    --plate-bg: #0d0d10;
+    --bg: #030508;
+    --surface: #090c12;
+    --surface-hover: #141c2b;
+    --rule: #1c2536;
+    --rule-soft: #151d2b;
+    --text: #f1f5f9;
+    --text-body: #cbd5e1;
+    --text-muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-hover: #7dd3fc;
+    --accent-ink: #04101a;
+    --plate-bg: #05080f;
 }
 
 html[data-theme="light"] {
-    --bg: #f5f4ef;
+    --bg: #eef2f6;
     --surface: #ffffff;
-    --surface-hover: #eceae1;
-    --rule: #d5d2c7;
-    --rule-soft: #e5e2d8;
-    --text: #121215;
-    --text-body: #343438;
-    --text-muted: #5c5b55;
-    --accent: #b45309;
-    --accent-hover: #92400e;
+    --surface-hover: #e2e8f0;
+    --rule: #cbd5e1;
+    --rule-soft: #e2e8f0;
+    --text: #0f172a;
+    --text-body: #334155;
+    --text-muted: #475569;
+    --accent: #0284c7;
+    --accent-hover: #0369a1;
     --accent-ink: #ffffff;
-    --plate-bg: #16161a;
+    --plate-bg: #0f172a;
 }
 
 *,
@@ -539,8 +539,7 @@ select {
     text-align: left;
     cursor: pointer;
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    align-items: center;
     transition: background-color 150ms ease, color 150ms ease;
 }
 
@@ -555,14 +554,8 @@ select {
 
 .stage-btn.active {
     background: var(--bg);
-    color: var(--text);
-    box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-.stage-num {
-    font-size: 0.75rem;
-    font-weight: 600;
     color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .stage-name {
@@ -626,12 +619,6 @@ select {
 .arch-col:last-child {
     border-right: 0;
     padding-right: 0;
-}
-
-.arch-index {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--accent);
 }
 
 .arch-col h3 {
@@ -756,16 +743,7 @@ select {
 }
 
 .preset-item-name {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 8px;
     min-width: 0;
-}
-
-.preset-num {
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    flex-shrink: 0;
 }
 
 .preset-tag {
