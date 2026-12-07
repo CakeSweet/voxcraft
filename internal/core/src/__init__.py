@@ -1,4 +1,4 @@
 """VoxCraft Studio desktop application package."""
 
-APP_VERSION = "2.5.13"
+APP_VERSION = "2.5.14"
 __version__ = APP_VERSION

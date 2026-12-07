@@ -1,6 +1,6 @@
 (() => {
   const REPO = "CakeSweet/voxcraft";
-  const DEFAULT_VERSION = "2.5.13";
+  const DEFAULT_VERSION = "2.5.14";
 
   const PRESET_GROUPS = [
     {
@@ -44,6 +44,74 @@
     },
   ];
 
+  const PIPELINE_STAGES = [
+    {
+      title: {
+        pt: "Entrada e limpeza espectral em blocos Float32",
+        en: "Input capture & spectral cleanup in Float32 blocks",
+        es: "Captura de entrada y limpieza espectral en bloques Float32",
+      },
+      desc: {
+        pt: "Supressão espectral adaptativa em Python, Noise Gate em Python e resampling automático entre dispositivos de entrada e saída.",
+        en: "Adaptive Python spectral noise suppression, Python noise gate, and automatic sample-rate resampling between input and output devices.",
+        es: "Supresión espectral adaptativa en Python, puerta de ruido en Python y resampling automático entre dispositivos.",
+      },
+      modules: "NumPy · SciPy · Float32 · 256 / 512 / 1024 frames",
+    },
+    {
+      title: {
+        pt: "Controle de dinâmica e curva tonal",
+        en: "Dynamics control & tonal shaping",
+        es: "Control dinámico y ecualización",
+      },
+      desc: {
+        pt: "Compressor RMS para controle de picos e equalizador paramétrico de 5 bandas com filtros passa-alta (HPF) e passa-baixa (LPF).",
+        en: "RMS compressor for consistent levels paired with a 5-band equalizer featuring HPF and LPF filters.",
+        es: "Compresor RMS para controlar picos junto al ecualizador de 5 bandas con filtros HPF y LPF.",
+      },
+      modules: "Compressor RMS · 5-Band EQ · HPF / LPF",
+    },
+    {
+      title: {
+        pt: "Síntese e deslocamento espectral",
+        en: "Pitch & spectral synthesis",
+        es: "Síntesis y desplazamiento espectral",
+      },
+      desc: {
+        pt: "Pitch Shifter para alterar altura semitons, Frequency Shifter linear em Hz e Vocoder com portadoras Saw, Chord, Quadrada e Sussurro.",
+        en: "Semitone Pitch Shifter, linear Hz Frequency Shifter, and multi-carrier Vocoder (Saw, Chord, Square, Noise).",
+        es: "Pitch Shifter por semitonos, Frequency Shifter en Hz y Vocoder con múltiples portadoras.",
+      },
+      modules: "Pitch Shifter · Frequency Shifter · Vocoder",
+    },
+    {
+      title: {
+        pt: "Modulação, saturação e ambiência",
+        en: "Modulation, saturation & room space",
+        es: "Modulación, saturación y ambiente",
+      },
+      desc: {
+        pt: "Chorus, Flanger, Phaser de múltiplos estágios, Auto-Wah, Ring Modulator, distorção Lo-Fi/Drive, eco com feedback e reverb.",
+        en: "Chorus, Flanger, multi-stage Phaser, Auto-Wah, Ring Modulator, distortion/bitcrush, feedback echo, and reverb.",
+        es: "Chorus, Flanger, Phaser multietapa, Auto-Wah, Ring Modulator, distorsión, eco y reverberación.",
+      },
+      modules: "Chorus · Flanger · Phaser · Auto-Wah · Ring Mod · Echo · Reverb",
+    },
+    {
+      title: {
+        pt: "Roteamento direto e atalho global F9",
+        en: "Direct virtual routing & F9 global bypass",
+        es: "Enrutamiento virtual y atajo global F9",
+      },
+      desc: {
+        pt: "Envio contínuo para CABLE Output no Windows ou microfone virtual no Linux, alternável com F9 no modo Alternar ou Segurar.",
+        en: "Continuous routing to CABLE Output on Windows or virtual mic on Linux, toggleable via F9 in Toggle or Hold mode.",
+        es: "Envío directo a CABLE Output en Windows o micrófono virtual en Linux, alternable con F9.",
+      },
+      modules: "CABLE Output · voxcraft-output · F9 Toggle / Hold",
+    },
+  ];
+
   const COPY = {
     pt: {
       skip_content: "Pular para o conteúdo",
@@ -66,6 +134,11 @@
       hero_caption: "WASAPI, DirectSound & PipeWire / ALSA",
       pipe_kicker: "01. Arquitetura de Áudio",
       pipe_title: "Projetado para voz limpa, baixa latência e controle total no desktop.",
+      stage_1_label: "Captação & Supressão",
+      stage_2_label: "Dinâmica & EQ",
+      stage_3_label: "Tom & Vocoder",
+      stage_4_label: "Modulação & Espaço",
+      stage_5_label: "Saída Virtual",
       feat_1_title: "Cadeia DSP em tempo real sem dependências na nuvem",
       feat_1_desc:
         "Processamento em blocos com NumPy, SciPy, supressão espectral adaptativa em Python e Noise Gate em Python, compressor RMS, Pitch Shifter, Frequency Shifter, Vocoder, equalizador de 5 bandas com filtros HPF/LPF, Chorus/Flanger, Phaser, Auto-Wah, Ring Modulator, distorção, eco e reverb.",
@@ -78,6 +151,10 @@
         "No Discord, OBS ou jogo, selecione CABLE Output no Windows. No Linux, selecione o microfone virtual criado pelo VoxCraft: CABLE Output (voxcraft-output na v2.3.4).",
       presets_kicker: "02. Biblioteca Nativa",
       presets_title: "24 presets prontos de fábrica e vozes personalizadas ilimitadas.",
+      bank_all: "Todos (24)",
+      bank_0: "Estúdio & Modulação",
+      bank_1: "Personagens",
+      bank_2: "Sci-Fi & Rádio",
       dl_kicker: "03. Instalação e Releases",
       dl_title: "Baixe a versão mais recente para o seu sistema.",
       dl_lead:
@@ -109,6 +186,11 @@
       hero_caption: "WASAPI, DirectSound & PipeWire / ALSA",
       pipe_kicker: "01. Audio Architecture",
       pipe_title: "Engineered for clean voice routing, low latency, and desktop reliability.",
+      stage_1_label: "Capture & Denoise",
+      stage_2_label: "Dynamics & EQ",
+      stage_3_label: "Pitch & Vocoder",
+      stage_4_label: "Modulation & Space",
+      stage_5_label: "Virtual Output",
       feat_1_title: "Real-time DSP chain with zero cloud dependencies",
       feat_1_desc:
         "Block processing with NumPy and SciPy, adaptive Python spectral noise suppression and a Python noise gate, RMS compressor, pitch shifter, frequency shifter, vocoder, 5-band EQ with HPF/LPF, chorus/flanger, phaser, auto-wah, ring modulator, distortion, echo, and reverb.",
@@ -121,6 +203,10 @@
         "In Discord, OBS, or your game, select CABLE Output on Windows. On Linux, select the virtual microphone created by VoxCraft: CABLE Output (voxcraft-output in v2.3.4).",
       presets_kicker: "02. Built-in Library",
       presets_title: "24 factory voice presets plus unlimited custom profiles.",
+      bank_all: "All (24)",
+      bank_0: "Studio & Modulation",
+      bank_1: "Characters",
+      bank_2: "Sci-Fi & Radio",
       dl_kicker: "03. Releases & Installation",
       dl_title: "Get the latest build for your operating system.",
       dl_lead:
@@ -152,9 +238,14 @@
       hero_caption: "WASAPI, DirectSound y PipeWire / ALSA",
       pipe_kicker: "01. Arquitectura de Audio",
       pipe_title: "Diseñado para voz limpia, baja latencia y estabilidad de escritorio.",
+      stage_1_label: "Captura y Limpieza",
+      stage_2_label: "Dinámica y EQ",
+      stage_3_label: "Tono y Vocoder",
+      stage_4_label: "Modulación y Espacio",
+      stage_5_label: "Salida Virtual",
       feat_1_title: "Cadena DSP en tiempo real sin nube",
       feat_1_desc:
-        "Procesamiento por bloques con NumPy y SciPy: puerta de ruido, compresor RMS, Pitch Shifter, Frequency Shifter, vocoder, ecualizador de 5 bandas con HPF/LPF, Chorus/Flanger, Phaser, Auto-Wah, Ring Modulator, distorsión, eco y reverberación.",
+        "Procesamiento por bloques con NumPy y SciPy, supresión espectral adaptativa y puerta de ruido en Python, compresor RMS, Pitch Shifter, Frequency Shifter, vocoder, ecualizador de 5 bandas con HPF/LPF, Chorus/Flanger, Phaser, Auto-Wah, Ring Modulator, distorsión, eco y reverberación.",
       feat_1_meta: "Resampling automático entre dispositivos",
       feat_2_title: "Atajo Global Instantáneo",
       feat_2_desc:
@@ -164,6 +255,10 @@
         "En Discord, OBS o tu juego, selecciona CABLE Output en Windows. En Linux, selecciona el micrófono virtual creado por VoxCraft: CABLE Output (voxcraft-output en v2.3.4).",
       presets_kicker: "02. Biblioteca Nativa",
       presets_title: "24 presets integrados y voces personalizadas ilimitadas.",
+      bank_all: "Todos (24)",
+      bank_0: "Estudio y Modulación",
+      bank_1: "Personajes",
+      bank_2: "Sci-Fi y Radio",
       dl_kicker: "03. Instalación y Releases",
       dl_title: "Descarga la versión más reciente para tu sistema.",
       dl_lead:
@@ -180,6 +275,8 @@
     lang: "pt",
     theme: "oled",
     platform: "windows",
+    stage: 0,
+    bank: "all",
     version: DEFAULT_VERSION,
     tag: `v${DEFAULT_VERSION}`,
     assets: {},
@@ -229,6 +326,7 @@
       const k = el.getAttribute("data-i18n");
       if (k) el.textContent = t(k);
     });
+    renderPipelineStage();
     renderPresetShowcase();
     renderDownloadCard();
     try {
@@ -236,29 +334,55 @@
     } catch {}
   }
 
+  function renderPipelineStage() {
+    const stage = PIPELINE_STAGES[state.stage] || PIPELINE_STAGES[0];
+    const titleEl = $("#signalDetailTitle");
+    const descEl = $("#signalDetailDesc");
+    const modEl = $("#signalDetailModules");
+    if (titleEl) titleEl.textContent = stage.title[state.lang] || stage.title.pt;
+    if (descEl) descEl.textContent = stage.desc[state.lang] || stage.desc.pt;
+    if (modEl) modEl.textContent = stage.modules;
+  }
+
   function renderPresetShowcase() {
     const grid = $("#presetShowcaseGrid");
     if (!grid) return;
     grid.innerHTML = "";
-    PRESET_GROUPS.forEach((group) => {
-      const card = document.createElement("article");
-      card.className = "preset-cat-card";
+    const filterIdx = state.bank === "all" ? null : Number(state.bank);
+    const groups = filterIdx === null ? PRESET_GROUPS : [PRESET_GROUPS[filterIdx]].filter(Boolean);
+    grid.classList.toggle("is-single", groups.length === 1);
+
+    let runningIndex = filterIdx === null ? 1 : filterIdx * 8 + 1;
+    groups.forEach((group) => {
+      const col = document.createElement("article");
+      col.className = "preset-bank-col";
       const h3 = document.createElement("h3");
       h3.textContent = group.title[state.lang] || group.title.pt;
       const ul = document.createElement("ul");
       ul.className = "preset-items";
+
       group.items.forEach((it) => {
         const li = document.createElement("li");
-        const n = document.createElement("span");
-        n.textContent = it.name;
+        const left = document.createElement("span");
+        left.className = "preset-item-name";
+        const num = document.createElement("span");
+        num.className = "preset-num mono tabular";
+        num.textContent = String(runningIndex).padStart(2, "0");
+        runningIndex += 1;
+
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = it.name;
+        left.append(num, nameSpan);
+
         const tag = document.createElement("span");
-        tag.className = "preset-tag mono";
+        tag.className = "preset-tag mono tabular";
         tag.textContent = it.tag;
-        li.append(n, tag);
+        li.append(left, tag);
         ul.appendChild(li);
       });
-      card.append(h3, ul);
-      grid.appendChild(card);
+
+      col.append(h3, ul);
+      grid.appendChild(col);
     });
   }
 
@@ -477,6 +601,30 @@
         });
       });
     }
+
+    $$(".stage-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.stage = Number(btn.dataset.stage) || 0;
+        $$(".stage-btn").forEach((el) => {
+          const active = el === btn;
+          el.classList.toggle("active", active);
+          el.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        renderPipelineStage();
+      });
+    });
+
+    $$(".bank-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.bank = btn.dataset.bank || "all";
+        $$(".bank-tab").forEach((el) => {
+          const active = el === btn;
+          el.classList.toggle("active", active);
+          el.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        renderPresetShowcase();
+      });
+    });
 
     $$("[data-theme-choice]").forEach((btn) => {
       btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
