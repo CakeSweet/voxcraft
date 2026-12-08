@@ -21,6 +21,7 @@ class DSPParams:
     noise_suppression_enabled: bool = True
     noise_suppression_level: int = 2  # Tratamento e supressão espectral: 0–3
     gate_threshold_db: float = -44.0
+    output_gate_threshold_db: float = 0.0
     comp_enabled: bool = True
     comp_threshold_db: float = -18.0
     comp_ratio: float = 4.0
@@ -129,6 +130,22 @@ class DSPParams:
         ):
             raise ValueError("O tempo para perdurar o eco (PTT) precisa estar entre 0 e 5000 ms.")
         self.echo_linger_ms = float(self.echo_linger_ms)
+        if (
+            isinstance(self.gate_threshold_db, bool)
+            or not isinstance(self.gate_threshold_db, (int, float))
+            or not math.isfinite(self.gate_threshold_db)
+            or float(self.gate_threshold_db) > -30.0
+        ):
+            raise ValueError("O limite do Noise Gate de entrada precisa ser menor ou igual a -30 dB.")
+        self.gate_threshold_db = float(self.gate_threshold_db)
+        if (
+            isinstance(self.output_gate_threshold_db, bool)
+            or not isinstance(self.output_gate_threshold_db, (int, float))
+            or not math.isfinite(self.output_gate_threshold_db)
+            or not (-30.0 <= float(self.output_gate_threshold_db) <= 0.0)
+        ):
+            raise ValueError("O limite do Noise Gate reverso de saída precisa estar entre -30 e 0 dB.")
+        self.output_gate_threshold_db = float(self.output_gate_threshold_db)
 
     def copy(self) -> "DSPParams":
         return DSPParams(**asdict(self))
@@ -455,13 +472,27 @@ class RealTimeDSPEngine:
 
     def update_params(self, new_params: DSPParams):
         with self._lock:
-            prev_bypass = bool(self.params.bypass)
-            prev_echo_cancel_enabled = bool(self.params.echo_cancellation_enabled)
-            prev_echo_cancel_level = self.params.echo_cancellation_level
-            prev_noise_suppression_enabled = bool(self.params.noise_suppression_enabled)
-            prev_noise_suppression_level = self.params.noise_suppression_level
+            prev_params = self.params
+            prev_bypass = bool(prev_params.bypass)
+            prev_echo_cancel_enabled = bool(prev_params.echo_cancellation_enabled)
+            prev_echo_cancel_level = prev_params.echo_cancellation_level
+            prev_noise_suppression_enabled = bool(prev_params.noise_suppression_enabled)
+            prev_noise_suppression_level = prev_params.noise_suppression_level
+            eq_changed = (
+                prev_params.eq_enabled != new_params.eq_enabled
+                or prev_params.eq_hpf_enabled != new_params.eq_hpf_enabled
+                or prev_params.eq_hpf_hz != new_params.eq_hpf_hz
+                or prev_params.eq_lpf_enabled != new_params.eq_lpf_enabled
+                or prev_params.eq_lpf_hz != new_params.eq_lpf_hz
+                or prev_params.eq_band1_db != new_params.eq_band1_db
+                or prev_params.eq_band2_db != new_params.eq_band2_db
+                or prev_params.eq_band3_db != new_params.eq_band3_db
+                or prev_params.eq_band4_db != new_params.eq_band4_db
+                or prev_params.eq_band5_db != new_params.eq_band5_db
+            )
             self.params = new_params.copy()
-            self._eq_dirty = True
+            if eq_changed:
+                self._eq_dirty = True
             if bool(self.params.bypass) != prev_bypass:
                 self._pending_clear = True
             if self.params.echo_cancellation_level != prev_echo_cancel_level:
@@ -490,10 +521,13 @@ class RealTimeDSPEngine:
             backend=self._compute_backend,
         )
 
-        # Noise Gate
+        # Noise Gate (entrada) e Noise Gate Reverso (saída)
         self._gate_gain = 1.0
         self._gate_hold_counter = 0
         self.gate_is_open = True
+        self._out_gate_gain = 1.0
+        self._out_gate_hold_counter = 0
+        self.output_gate_is_open = True
 
         # Compressor
         self._comp_gain = 1.0
@@ -501,6 +535,7 @@ class RealTimeDSPEngine:
         # Pitch Shifter (Dual-Tap Delay Line, janela ~45ms)
         self._pitch_w = int(0.045 * sr)
         self._pitch_hist = np.zeros(self._pitch_w + 16, dtype=np.float32)
+        self._pitch_buf = np.zeros(len(self._pitch_hist) + 2048, dtype=np.float32)
         self._pitch_phase = 0.0
 
         # Frequency Shifter (Hilbert FIR de 65 taps)
@@ -514,8 +549,10 @@ class RealTimeDSPEngine:
         self._hilb_b = h
         self._hilb_zi = np.zeros(n_tap - 1, dtype=np.float64)
         self._hilb_delay_buf = np.zeros(m, dtype=np.float32)
+        self._hilb_buf = np.zeros(m + 2048, dtype=np.float32)
         self._hilb_delay_len = m
         self._fshift_phase = 0.0
+        self._voc_rng = np.random.default_rng()
 
         # Vocoder (12 bandas logarítmicas de 150 Hz a 5500 Hz)
         edges = np.geomspace(150.0, min(5500.0, sr * 0.44), 13)
@@ -593,6 +630,9 @@ class RealTimeDSPEngine:
         self._gate_gain = 1.0
         self._gate_hold_counter = 0
         self.gate_is_open = True
+        self._out_gate_gain = 1.0
+        self._out_gate_hold_counter = 0
+        self.output_gate_is_open = True
         self._comp_gain = 1.0
         self._pitch_hist.fill(0.0)
         self._pitch_phase = 0.0
@@ -661,7 +701,7 @@ class RealTimeDSPEngine:
             in_db = self._peak_db(x)
             self.input_peak_db = 0.65 * self.input_peak_db + 0.35 * in_db
 
-            in_gain_db = float(np.clip(p.input_gain_db, -60.0, 40.0))
+            in_gain_db = float(np.clip(p.input_gain_db, -20.0, 20.0))
             if abs(in_gain_db) > 0.05:
                 x *= 10.0 ** (in_gain_db / 20.0)
 
@@ -684,7 +724,7 @@ class RealTimeDSPEngine:
                     self._was_bypass = False
                 x = self._process_chain_unlocked(x, p)
 
-            out_gain_db = float(np.clip(p.output_gain_db, -60.0, 40.0))
+            out_gain_db = float(np.clip(p.output_gain_db, -20.0, 20.0))
             if abs(out_gain_db) > 0.05:
                 x *= 10.0 ** (out_gain_db / 20.0)
 
@@ -703,6 +743,9 @@ class RealTimeDSPEngine:
                 if soundpad_chunk is not None:
                     x = np.clip(x + soundpad_chunk, -1.0, 1.0)
 
+            # Noise Gate Reverso na saída: corta o som se ultrapassar o limite configurado.
+            x = self._apply_output_reverse_gate_unlocked(x, p.output_gate_threshold_db)
+
             out_db = self._peak_db(x)
             self.output_peak_db = 0.65 * self.output_peak_db + 0.35 * out_db
             self._update_waveform(x)
@@ -716,20 +759,25 @@ class RealTimeDSPEngine:
 
         # 3. Compressor
         if p.comp_enabled:
+            comp_thresh_db = float(np.clip(p.comp_threshold_db, -20.0, -4.0))
             rms = float(np.sqrt(np.mean(x * x) + 1e-12))
             lvl_db = 20.0 * np.log10(rms)
-            if lvl_db > p.comp_threshold_db:
-                over = lvl_db - p.comp_threshold_db
+            if lvl_db > comp_thresh_db:
+                over = lvl_db - comp_thresh_db
                 reduced_db = over * (1.0 - 1.0 / max(1.1, p.comp_ratio))
                 target_cg = 10.0 ** (-reduced_db / 20.0)
             else:
                 target_cg = 1.0
             # Auto makeup leve
-            makeup = 10.0 ** (min(8.0, max(0.0, (-p.comp_threshold_db - 10.0) * 0.22)) / 20.0)
+            makeup = 10.0 ** (min(8.0, max(0.0, (-comp_thresh_db - 10.0) * 0.22)) / 20.0)
             target_cg *= makeup
             c_coeff = 0.35 if target_cg < self._comp_gain else 0.12
             next_cg = self._comp_gain + c_coeff * (target_cg - self._comp_gain)
-            x *= np.linspace(self._comp_gain, next_cg, n, dtype=np.float32)
+            if abs(next_cg - self._comp_gain) < 1e-5:
+                if abs(next_cg - 1.0) > 1e-5:
+                    x *= np.float32(next_cg)
+            else:
+                x *= np.linspace(self._comp_gain, next_cg, n, dtype=np.float32)
             self._comp_gain = float(next_cg)
         elif abs(self._comp_gain - 1.0) > 1e-4:
             next_cg = self._comp_gain + 0.25 * (1.0 - self._comp_gain)
@@ -822,8 +870,44 @@ class RealTimeDSPEngine:
 
         coefficient = 0.45 if target_gain > self._gate_gain else 0.22
         next_gain = self._gate_gain + coefficient * (target_gain - self._gate_gain)
-        x *= np.linspace(self._gate_gain, next_gain, n, dtype=np.float32)
+        if abs(next_gain - self._gate_gain) < 1e-5:
+            if abs(next_gain - 1.0) > 1e-5:
+                x *= np.float32(next_gain)
+        else:
+            x *= np.linspace(self._gate_gain, next_gain, n, dtype=np.float32)
         self._gate_gain = float(next_gain)
+        return x
+
+    def _apply_output_reverse_gate_unlocked(self, x: np.ndarray, threshold_db: float) -> np.ndarray:
+        n = len(x)
+        if threshold_db >= -0.25:
+            self._out_gate_hold_counter = 0
+            self.output_gate_is_open = True
+            target_gain = 1.0
+        else:
+            peak_db = self._peak_db(x)
+            hold_blocks = max(1, int(0.14 * self.sr / n))
+            if peak_db >= threshold_db:
+                self._out_gate_hold_counter = hold_blocks
+                target_gain = 0.0005  # corta até aproximadamente -66 dB
+                self.output_gate_is_open = False
+            elif self._out_gate_hold_counter > 0:
+                self._out_gate_hold_counter -= 1
+                target_gain = 0.0005
+                self.output_gate_is_open = False
+            else:
+                target_gain = 1.0
+                self.output_gate_is_open = True
+
+        # Ataque rápido para cortar picos altos imediatamente e liberação suave ao normalizar.
+        coefficient = 0.85 if target_gain < self._out_gate_gain else 0.25
+        next_gain = self._out_gate_gain + coefficient * (target_gain - self._out_gate_gain)
+        if abs(next_gain - self._out_gate_gain) < 1e-5:
+            if abs(next_gain - 1.0) > 1e-5:
+                x *= np.float32(next_gain)
+        else:
+            x *= np.linspace(self._out_gate_gain, next_gain, n, dtype=np.float32)
+        self._out_gate_gain = float(next_gain)
         return x
 
     def _update_waveform(self, x: np.ndarray):
@@ -842,8 +926,13 @@ class RealTimeDSPEngine:
         alpha = 2.0 ** (st / 12.0)
         dphi = (alpha - 1.0) / float(w)
 
-        buf = np.concatenate([self._pitch_hist, x])
         m = len(self._pitch_hist)
+        total = m + n
+        if total > len(self._pitch_buf):
+            self._pitch_buf = np.zeros(total, dtype=np.float32)
+        buf = self._pitch_buf[:total]
+        buf[:m] = self._pitch_hist
+        buf[m:] = x
 
         ramp = self._get_ramp_f64(n)
         phi1 = (self._pitch_phase + ramp * dphi) % 1.0
@@ -854,7 +943,7 @@ class RealTimeDSPEngine:
         d2 = (1.0 - phi2) * w + 2.0
 
         idx = ramp + m
-        max_pos = float(len(buf) - 2)
+        max_pos = float(total - 2)
         pos1 = np.clip(idx - d1, 0.0, max_pos)
         pos2 = np.clip(idx - d2, 0.0, max_pos)
 
@@ -869,15 +958,21 @@ class RealTimeDSPEngine:
         w1 = (np.sin(np.pi * phi1) ** 2).astype(np.float32)
         w2 = (1.0 - w1)
 
-        self._pitch_hist = buf[-m:].copy()
+        self._pitch_hist[:] = buf[-m:]
         return y1 * w1 + y2 * w2
 
     def _process_freq_shift(self, x: np.ndarray, shift_hz: float) -> np.ndarray:
         n = len(x)
+        m = self._hilb_delay_len
+        total = m + n
+        if total > len(self._hilb_buf):
+            self._hilb_buf = np.zeros(total, dtype=np.float32)
+        buf = self._hilb_buf[:total]
+        buf[:m] = self._hilb_delay_buf
+        buf[m:] = x
         # Ramo real atrasado exatamente M amostras
-        buf = np.concatenate([self._hilb_delay_buf, x])
-        x_del = buf[:-self._hilb_delay_len]
-        self._hilb_delay_buf = buf[-self._hilb_delay_len:].copy()
+        x_del = buf[:n]
+        self._hilb_delay_buf[:] = buf[-m:]
 
         # Ramo imaginário (Transformada de Hilbert FIR)
         x_hilb, self._hilb_zi = signal.lfilter(self._hilb_b, [1.0], x, zi=self._hilb_zi)
@@ -909,7 +1004,7 @@ class RealTimeDSPEngine:
             self._voc_phase3 = float((self._voc_phase3 + n * d3) % 1.0)
             car = (0.35 * ((2.0 * p1 - 1.0) + (2.0 * p2 - 1.0) + (2.0 * p3 - 1.0))).astype(np.float32)
         elif carrier_type == "Sussurro (Ruído)":
-            car = np.random.uniform(-0.85, 0.85, n).astype(np.float32)
+            car = self._voc_rng.uniform(-0.85, 0.85, n).astype(np.float32)
         else:
             # Dente de Serra
             car = (2.0 * p1 - 1.0).astype(np.float32)

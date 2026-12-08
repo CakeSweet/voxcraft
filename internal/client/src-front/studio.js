@@ -26,6 +26,12 @@ import {
     planHotkeyRelease,
 } from "./ptt-logic.js";
 import { setupCustomScrollbars } from "./scrollbar.js";
+import {
+    THEMES,
+    THEME_GROUPS,
+    getThemeMeta,
+    resolveThemeId,
+} from "./themes.js";
 import { setupUpdater } from "./updates.js";
 import { setupWindowControls } from "./window-controls.js";
 
@@ -51,6 +57,7 @@ const TEXT = {
         suppression_level_0: "Leve", suppression_level_1: "Moderada",
         suppression_level_2: "Forte", suppression_level_3: "Máxima",
         gate_thresh: "Limite do Noise Gate",
+        output_gate_thresh: "Noise Gate Reverso (Corte de Pico)",
         compressor: "Compressor", comp_thresh: "Limite Compressor", output_vol: "Volume de Saída",
         tab_pitch: "Tom & Vocoder", tab_eq: "Equalizador", tab_mod: "Modulação", tab_fx: "Robô & Distorção",
         tab_space: "Eco & Reverb", tab_mixer: "Mixer", pitch_shift: "Alterar Tom (Pitch)", semitones: "Semitons",
@@ -70,7 +77,15 @@ const TEXT = {
         reset_effects: "Resetar Efeitos", wave_sine: "Senoide", wave_tri: "Triangular", wave_sq: "Quadrada",
         wave_saw: "Dente de Serra", wave_chord: "Acorde", wave_whisper: "Sussurro (Ruído)",
         settings_title: "Configurações", appearance_section: "Aparência", theme_label: "Tema",
-        theme_oled: "Dark Puro (OLED)", theme_light: "Claro (Light)", language_label: "Idioma", close: "Fechar",
+        theme_group_dark: "Escuros", theme_group_light: "Claros", theme_group_contrast: "Alto Contraste",
+        theme_oled: "Dark Puro (OLED)", theme_graphite: "Estúdio Grafite",
+        theme_midnight: "Meia-Noite Índigo", theme_emerald: "Floresta Noturna",
+        theme_crimson: "Carmesim Pro", theme_synthwave: "Neon Synth",
+        theme_terminal: "Terminal Fósforo", theme_nordic: "Nórdico Gelo",
+        theme_light: "Claro (Light)", theme_paper: "Papel Quente",
+        theme_mint: "Menta Studio", theme_lavender: "Lavanda Névoa",
+        theme_high_contrast_dark: "Contraste Escuro", theme_high_contrast_light: "Contraste Claro",
+        language_label: "Idioma", close: "Fechar",
         system_section: "Sistema", startup_label: "Iniciar com o sistema",
         startup_label_windows: "Iniciar com o Windows",
         startup_err: "Não foi possível alterar a inicialização com o sistema",
@@ -143,6 +158,7 @@ const TEXT = {
         suppression_level_0: "Light", suppression_level_1: "Moderate",
         suppression_level_2: "Strong", suppression_level_3: "Maximum",
         gate_thresh: "Noise Gate threshold",
+        output_gate_thresh: "Reverse Noise Gate (Peak Cutoff)",
         compressor: "Compressor", comp_thresh: "Compressor Threshold", output_vol: "Output Volume",
         tab_pitch: "Pitch & Vocoder", tab_eq: "Equalizer", tab_mod: "Modulation", tab_fx: "Robot & Distortion",
         tab_space: "Echo & Reverb", tab_mixer: "Mixer", pitch_shift: "Pitch Shifter", semitones: "Semitones",
@@ -162,7 +178,15 @@ const TEXT = {
         reset_effects: "Reset Effects", wave_sine: "Sine", wave_tri: "Triangle", wave_sq: "Square",
         wave_saw: "Sawtooth", wave_chord: "Chord", wave_whisper: "Whisper (Noise)",
         settings_title: "Settings", appearance_section: "Appearance", theme_label: "Theme",
-        theme_oled: "Pure Dark (OLED)", theme_light: "Light", language_label: "Language", close: "Close",
+        theme_group_dark: "Dark", theme_group_light: "Light", theme_group_contrast: "High Contrast",
+        theme_oled: "Pure Dark (OLED)", theme_graphite: "Graphite Studio",
+        theme_midnight: "Midnight Indigo", theme_emerald: "Night Forest",
+        theme_crimson: "Crimson Pro", theme_synthwave: "Neon Synth",
+        theme_terminal: "Phosphor Terminal", theme_nordic: "Nordic Frost",
+        theme_light: "Light", theme_paper: "Warm Paper",
+        theme_mint: "Mint Studio", theme_lavender: "Lavender Mist",
+        theme_high_contrast_dark: "High Contrast Dark", theme_high_contrast_light: "High Contrast Light",
+        language_label: "Language", close: "Close",
         system_section: "System", startup_label: "Start with system",
         startup_label_windows: "Start with Windows",
         startup_err: "Could not change startup setting",
@@ -235,6 +259,7 @@ const TEXT = {
         suppression_level_0: "Leve", suppression_level_1: "Moderada",
         suppression_level_2: "Fuerte", suppression_level_3: "Máxima",
         gate_thresh: "Umbral del Noise Gate",
+        output_gate_thresh: "Noise Gate Inverso (Corte de Pico)",
         compressor: "Compresor", comp_thresh: "Umbral del Compresor", output_vol: "Volumen de Salida",
         tab_pitch: "Tono y Vocoder", tab_eq: "Ecualizador", tab_mod: "Modulación", tab_fx: "Robot y Distorsión",
         tab_space: "Eco y Reverb", tab_mixer: "Mezclador", pitch_shift: "Cambiar Tono (Pitch)", semitones: "Semitonos",
@@ -254,7 +279,15 @@ const TEXT = {
         reset_effects: "Reiniciar Efectos", wave_sine: "Senoidal", wave_tri: "Triangular", wave_sq: "Cuadrada",
         wave_saw: "Diente de Sierra", wave_chord: "Acorde", wave_whisper: "Susurro (Ruido)",
         settings_title: "Configuración", appearance_section: "Apariencia", theme_label: "Tema",
-        theme_oled: "Dark Puro (OLED)", theme_light: "Claro (Light)", language_label: "Idioma", close: "Cerrar",
+        theme_group_dark: "Oscuros", theme_group_light: "Claros", theme_group_contrast: "Alto Contraste",
+        theme_oled: "Dark Puro (OLED)", theme_graphite: "Estudio Grafito",
+        theme_midnight: "Medianoche Índigo", theme_emerald: "Bosque Nocturno",
+        theme_crimson: "Carmesí Pro", theme_synthwave: "Neon Synth",
+        theme_terminal: "Terminal Fósforo", theme_nordic: "Nórdico Hielo",
+        theme_light: "Claro (Light)", theme_paper: "Papel Cálido",
+        theme_mint: "Menta Studio", theme_lavender: "Lavanda Niebla",
+        theme_high_contrast_dark: "Contraste Oscuro", theme_high_contrast_light: "Contraste Claro",
+        language_label: "Idioma", close: "Cerrar",
         system_section: "Sistema", startup_label: "Iniciar con el sistema",
         startup_label_windows: "Iniciar con Windows",
         startup_err: "No se pudo cambiar el inicio con el sistema",
@@ -312,6 +345,7 @@ const PARAMS_DEFAULT = {
     bypass: false, input_gain_db: 0, output_gain_db: 0,
     echo_cancellation_enabled: true, echo_cancellation_level: 2,
     noise_suppression_enabled: true, noise_suppression_level: 2, gate_threshold_db: -44,
+    output_gate_threshold_db: 0,
     comp_enabled: true, comp_threshold_db: -18, pitch_enabled: false, pitch_semitones: 0, pitch_cents: 0,
     pitch_mix: 1, freq_shift_enabled: false, freq_shift_hz: 0, freq_shift_mix: 1, vocoder_enabled: false,
     vocoder_carrier: "Dente de Serra", vocoder_freq_hz: 110, vocoder_smooth: 0.45, vocoder_mix: 0.85,
@@ -483,7 +517,7 @@ const MIXER_MODULES = [
 ];
 
 let language = localStorage.getItem("voxcraft-language") || "pt";
-let theme = localStorage.getItem("voxcraft-theme") || "oled";
+let theme = resolveThemeId(localStorage.getItem("voxcraft-theme"));
 let params = { ...PARAMS_DEFAULT };
 let coreConnected = false;
 let audioRunning = false;
@@ -628,6 +662,86 @@ function applyLanguage(nextLanguage) {
     drawSoundpadTrimCanvas();
     document.querySelectorAll('input[type="range"][data-param]').forEach(updateSliderValue);
     updateGateRangeDescription(document.querySelector("#gate-threshold-range"));
+    updateGateRangeDescription(document.querySelector("#output-gate-threshold-range"));
+}
+
+function buildThemePicker() {
+    const container = document.querySelector("#theme-picker");
+    if (!container) return;
+    container.replaceChildren();
+
+    THEME_GROUPS.forEach((group) => {
+        const groupThemes = THEMES.filter((entry) => entry.group === group.id);
+        if (!groupThemes.length) return;
+
+        const section = document.createElement("div");
+        section.className = "theme-group";
+
+        const heading = document.createElement("div");
+        heading.className = "theme-group-label";
+        heading.dataset.i18n = group.labelKey;
+        heading.textContent = t(group.labelKey);
+
+        const grid = document.createElement("div");
+        grid.className = "theme-grid";
+
+        groupThemes.forEach((entry) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "theme-option";
+            button.dataset.themeOption = entry.id;
+            button.setAttribute("role", "radio");
+            button.setAttribute("aria-checked", String(entry.id === theme));
+
+            const swatch = document.createElement("span");
+            swatch.className = "theme-swatch";
+            swatch.setAttribute("aria-hidden", "true");
+            entry.swatches.forEach((hex) => {
+                const chip = document.createElement("span");
+                chip.style.backgroundColor = hex;
+                swatch.append(chip);
+            });
+
+            const name = document.createElement("span");
+            name.className = "theme-option-name";
+            name.dataset.i18n = entry.labelKey;
+            name.textContent = t(entry.labelKey);
+
+            button.append(swatch, name);
+            button.addEventListener("click", () => applyTheme(entry.id));
+            grid.append(button);
+        });
+
+        section.append(heading, grid);
+        container.append(section);
+    });
+
+    container.addEventListener("keydown", (event) => {
+        const options = [...container.querySelectorAll("[data-theme-option]")];
+        const currentIndex = options.indexOf(document.activeElement);
+        if (currentIndex < 0 || !options.length) return;
+        let nextIndex = -1;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+            nextIndex = (currentIndex + 1) % options.length;
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+            nextIndex = (currentIndex - 1 + options.length) % options.length;
+        }
+        if (nextIndex >= 0) {
+            event.preventDefault();
+            const target = options[nextIndex];
+            applyTheme(target.dataset.themeOption);
+            target.focus();
+        }
+    });
+}
+
+function syncThemePickerSelection() {
+    document.querySelectorAll("[data-theme-option]").forEach((button) => {
+        const active = button.dataset.themeOption === theme;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-checked", String(active));
+        button.tabIndex = active ? 0 : -1;
+    });
 }
 
 function readThemeCanvasColors() {
@@ -644,10 +758,12 @@ function readThemeCanvasColors() {
 }
 
 function applyTheme(nextTheme) {
-    theme = ["oled", "light"].includes(nextTheme) ? nextTheme : "oled";
+    theme = resolveThemeId(nextTheme);
+    const meta = getThemeMeta(theme);
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.themeMode = meta.mode;
     localStorage.setItem("voxcraft-theme", theme);
-    document.querySelector("#theme-select").value = theme;
+    syncThemePickerSelection();
     readThemeCanvasColors();
     waveformDirty = true;
     drawEqCurve();
@@ -699,8 +815,11 @@ function renderControlValues() {
             ? rawUiValue
             : Number(control.dataset.default || 0) / factor;
         control.value = String(Math.min(Number(control.max), Math.max(Number(control.min), uiValue)));
-        if (control.id === "gate-threshold-range") updateGateRangeDescription(control);
-        else updateSliderValue(control);
+        if (control.id === "gate-threshold-range" || control.id === "output-gate-threshold-range") {
+            updateGateRangeDescription(control);
+        } else {
+            updateSliderValue(control);
+        }
     });
     syncToggleSliderCards();
     updateBypassButton();
@@ -732,18 +851,26 @@ function updateSliderValue(input) {
 function updateGateRangeDescription(input) {
     if (!input) return;
     const value = Number(input.value);
-    input.setAttribute("aria-label", t("gate_thresh"));
+    const labelKey = input.id === "output-gate-threshold-range" ? "output_gate_thresh" : "gate_thresh";
+    const label = t(labelKey);
+    input.setAttribute("aria-label", label);
     input.setAttribute("aria-valuetext", `${value.toFixed(1)} dB`);
-    input.title = `${t("gate_thresh")}: ${value.toFixed(1)} dB`;
+    input.title = `${label}: ${value.toFixed(1)} dB`;
 }
 
 function setupGateThresholdControl() {
-    const input = document.querySelector("#gate-threshold-range");
-    input.addEventListener("input", () => {
-        const value = Number(input.value);
-        updateGateRangeDescription(input);
-        scheduleParameterUpdate("gate_threshold_db", value);
-    });
+    for (const [selector, paramKey] of [
+        ["#gate-threshold-range", "gate_threshold_db"],
+        ["#output-gate-threshold-range", "output_gate_threshold_db"],
+    ]) {
+        const input = document.querySelector(selector);
+        if (!input) continue;
+        input.addEventListener("input", () => {
+            const value = Number(input.value);
+            updateGateRangeDescription(input);
+            scheduleParameterUpdate(paramKey, value);
+        });
+    }
 }
 
 function scheduleParameterUpdate(key, value, immediate = false) {
@@ -1125,8 +1252,10 @@ function drawSoundpadMiniWaveCanvas(canvas, peaks, playing) {
 }
 
 function drawSoundpadMiniWaves() {
+    if (!soundpadItems.length) return;
+    const itemById = new Map(soundpadItems.map((entry) => [entry.id, entry]));
     document.querySelectorAll(".soundpad-mini-wave").forEach((canvas) => {
-        const item = soundpadItems.find((entry) => entry.id === canvas.dataset.soundId);
+        const item = itemById.get(canvas.dataset.soundId);
         if (!item) return;
         drawSoundpadMiniWaveCanvas(canvas, item.peaks, soundpadPlayingIds.has(item.id));
     });
@@ -2274,10 +2403,21 @@ function drawEqCurve() {
 }
 
 function drawWaveform(samples) {
-    const canvas = document.querySelector("#waveform");
+    const elements = getMeterElements();
+    const canvas = elements.waveform;
     if (!canvas || canvas.clientWidth < 2) return;
     const data = samples?.length ? samples : null;
-    const isFlat = !data || data.every((sample) => Math.abs(Number(sample)) < 1e-4);
+    let isFlat = !data;
+    if (data) {
+        isFlat = true;
+        for (let i = 0; i < data.length; i += 1) {
+            const v = +data[i];
+            if (v >= 1e-4 || v <= -1e-4) {
+                isFlat = false;
+                break;
+            }
+        }
+    }
     const ratio = window.devicePixelRatio || 1;
     const targetWidth = Math.round(canvas.clientWidth * ratio);
     const targetHeight = Math.round(canvas.clientHeight * ratio);
@@ -2306,7 +2446,8 @@ function drawWaveform(samples) {
         const lastIndex = Math.max(1, data.length - 1);
         for (let index = 0; index < data.length; index += 1) {
             const x = (index / lastIndex) * width;
-            const y = height / 2 - Math.max(-1, Math.min(1, Number(data[index]))) * (height * 0.42);
+            const sample = +data[index] || 0;
+            const y = height / 2 - Math.max(-1, Math.min(1, sample)) * (height * 0.42);
             if (index === 0) context.moveTo(x, y);
             else context.lineTo(x, y);
         }
@@ -2323,6 +2464,7 @@ function getMeterElements() {
             outputMeter: document.querySelector("#output-meter"),
             inputDb: document.querySelector("#input-db"),
             outputDb: document.querySelector("#output-db"),
+            waveform: document.querySelector("#waveform"),
         };
     }
     return meterElements;
@@ -3119,7 +3261,7 @@ function setupHotkey() {
 }
 
 function applyStoredThemeAndLanguage() {
-    document.querySelector("#theme-select").value = theme;
+    buildThemePicker();
     document.querySelector("#language-select").value = language;
     applyTheme(theme);
     applyLanguage(language);
@@ -3128,7 +3270,7 @@ function applyStoredThemeAndLanguage() {
 function buildDynamicsControls() {
     const container = document.querySelector("#dynamics-controls");
     container.append(
-        createSlider(slider("input_gain_db", "input_gain", -18, 24, 0.5, "dB")),
+        createSlider(slider("input_gain_db", "input_gain", -20, 20, 0.5, "dB")),
         createToggleSlider(
             "noise_suppression_enabled",
             "noise_suppression",
@@ -3139,8 +3281,8 @@ function buildDynamicsControls() {
             "echo_cancellation",
             slider("echo_cancellation_level", "echo_cancellation_level", 0, 3, 1, "", 1, true),
         ),
-        createSlider(slider("comp_threshold_db", "comp_thresh", -36, -4, 0.5, "dB")),
-        createSlider(slider("output_gain_db", "output_vol", -24, 30, 0.5, "dB")),
+        createSlider(slider("comp_threshold_db", "comp_thresh", -20, -4, 0.5, "dB")),
+        createSlider(slider("output_gain_db", "output_vol", -20, 20, 0.5, "dB")),
     );
 }
 
@@ -3294,7 +3436,6 @@ function setupDialogs() {
             closeDialog(document.querySelector(`#${button.dataset.closeDialog}`)));
     });
     setupSoundpadTrimDialog();
-    document.querySelector("#theme-select").addEventListener("change", (event) => applyTheme(event.target.value));
     document.querySelector("#language-select").addEventListener("change", (event) => applyLanguage(event.target.value));
 }
 
@@ -3379,6 +3520,14 @@ async function connectCore() {
                 value = Math.max(0, Math.min(3, rounded));
             } else if (key === "echo_linger_ms") {
                 value = clampPttDelayMs(value);
+            } else if (key === "input_gain_db" || key === "output_gain_db") {
+                value = Math.max(-20, Math.min(20, value));
+            } else if (key === "comp_threshold_db") {
+                value = Math.max(-20, Math.min(-4, value));
+            } else if (key === "gate_threshold_db") {
+                value = Math.max(-60, Math.min(-30, value));
+            } else if (key === "output_gate_threshold_db") {
+                value = Math.max(-30, Math.min(0, value));
             }
             return [[key, value]];
         }));
@@ -3510,7 +3659,16 @@ export function initializeStudio() {
         drawSoundpadTrimCanvas();
     };
 
-    window.addEventListener("resize", redrawVisibleCanvases);
+    let resizeRafId = null;
+    const scheduleCanvasRedraw = () => {
+        if (resizeRafId !== null) return;
+        resizeRafId = window.requestAnimationFrame(() => {
+            resizeRafId = null;
+            redrawVisibleCanvases();
+        });
+    };
+
+    window.addEventListener("resize", scheduleCanvasRedraw);
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
             redrawVisibleCanvases();
@@ -3524,10 +3682,12 @@ export function initializeStudio() {
             if (coreConnected) void pollMeters();
         }).catch((error) => console.error("Não foi possível acompanhar a exibição da janela:", error));
 
-        // Reveal the themed shell first; startup of the audio engine must not gate it.
-        void getCurrentWindow().show()
-            .catch((error) => console.error("Não foi possível mostrar a janela:", error))
-            .then(connectCore);
+        // Reveal the themed shell on the next frame so the WebView commits the saved theme before showing.
+        window.requestAnimationFrame(() => {
+            void getCurrentWindow().show()
+                .catch((error) => console.error("Não foi possível mostrar a janela:", error))
+                .then(connectCore);
+        });
     } else {
         void connectCore();
     }

@@ -158,8 +158,10 @@ class StreamingNoiseSuppressor:
             self._freqs,
             self._voice_band_mask,
         ) = _build_bark_filterbank(self.fft_size, self.sample_rate, self._n_bands)
+        self._bark_col_sum = self._bark_filter.sum(axis=0).astype(np.float32)
         bins = self.fft_size // 2 + 1
         self._bins = bins
+        self._cep_log_ps = np.zeros(bins, dtype=np.float32)
 
         # Máscaras de faixa espectral para tratamento de ruídos
         self._voice_mask = (self._freqs >= 95.0) & (self._freqs <= min(4200.0, self.sample_rate * 0.45))
@@ -181,6 +183,13 @@ class StreamingNoiseSuppressor:
                     hum_indices.append(k)
         self._hum_bins = np.asarray(hum_indices, dtype=np.int32)
         self._hum_score = np.zeros(len(self._hum_bins), dtype=np.float32)
+        self._hum_neighbors: list[np.ndarray] = []
+        for k in hum_indices:
+            n_lo = max(1, k - 3)
+            n_hi = min(bins - 1, k + 4)
+            left = np.arange(n_lo, max(n_lo, k - 1), dtype=np.int32)
+            right = np.arange(min(bins, k + 2), n_hi, dtype=np.int32)
+            self._hum_neighbors.append(np.concatenate((left, right)))
 
         # Faixa cepstral para pitch humano (74 Hz .. 450 Hz) -> quefrency em amostras
         self._pitch_q_min = max(4, int(round(self.sample_rate / 450.0)))
@@ -260,7 +269,8 @@ class StreamingNoiseSuppressor:
             return 0.0
         band_ps = ps[self._cep_voice_mask]
         floor = float(np.median(band_ps)) + 1e-12
-        log_ps = np.full(self._bins, np.log(floor), dtype=np.float32)
+        log_ps = self._cep_log_ps
+        log_ps.fill(np.float32(np.log(floor)))
         log_ps[self._cep_voice_mask] = np.log(np.maximum(band_ps, 1e-12)).astype(np.float32)
         cep = self._backend.irfft(log_ps, n=self.fft_size)
         pitch_band = cep[self._pitch_q_min:self._pitch_q_max]
@@ -315,7 +325,7 @@ class StreamingNoiseSuppressor:
 
         # Detecção de transientes impulsivos (teclado mecânico, mouse, estalos e batidas na mesa)
         if self._history_count >= 4:
-            prev_band_total = float(np.sum(self._bark_filter @ self._S)) + 1e-12
+            prev_band_total = float(np.dot(self._bark_col_sum, self._S)) + 1e-12
             curr_band_total = float(np.sum(band_ps))
             is_sudden_burst = curr_band_total > prev_band_total * 2.2
             high_burst = high_energy > max(self._prev_high_energy * 2.8, 1e-8)
@@ -451,12 +461,9 @@ class StreamingNoiseSuppressor:
 
         # Rastreamento adaptativo de zumbido elétrico estacionário (50/60 Hz e harmônicos)
         if self._history_count >= 5 and len(self._hum_bins) > 0:
-            for idx, k in enumerate(self._hum_bins):
+            for idx, (k, neigh_idx) in enumerate(zip(self._hum_bins, self._hum_neighbors)):
                 # Compara energia mínima persistente no bin de rede elétrica com seus vizinhos imediatos
-                n_lo = max(1, int(k) - 3)
-                n_hi = min(self._bins - 1, int(k) + 4)
-                neigh = np.concatenate((self._noise_power[n_lo:max(n_lo, k - 1)], self._noise_power[min(self._bins, k + 2):n_hi]))
-                local_floor = float(np.median(neigh)) if len(neigh) else 1e-12
+                local_floor = float(np.median(self._noise_power[neigh_idx])) if len(neigh_idx) else 1e-12
                 hum_peak = float(self._noise_power[k])
                 ratio = hum_peak / max(local_floor, 1e-12)
                 if ratio > 3.5:

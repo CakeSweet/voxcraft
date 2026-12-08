@@ -57,7 +57,8 @@ function collectClippingAncestorRects(element, boundaryRoot) {
 function isElementRenderable(element) {
     if (!element.isConnected) return false;
     if (element.hidden || element.closest("[hidden], [inert]")) return false;
-    if (element.tagName === "DIALOG" && !element.hasAttribute("open")) return false;
+    const ownerDialog = element.tagName === "DIALOG" ? element : element.closest("dialog");
+    if (ownerDialog && !ownerDialog.hasAttribute("open")) return false;
     const style = window.getComputedStyle(element);
     if (style.display === "none" || style.visibility === "hidden") return false;
     if (element.clientWidth <= 0 || element.clientHeight <= 0) return false;
@@ -489,8 +490,15 @@ export function setupCustomScrollbars() {
         scheduleSync();
     };
 
+    const isScrollLayoutStyleTarget = (target) => (
+        !target.classList.contains("meter-fill")
+        && !target.classList.contains("meter-track")
+        && target.tagName !== "CANVAS"
+    );
+
     const domObserver = new MutationObserver((records) => {
         let shouldRescan = false;
+        let shouldSync = false;
         for (const record of records) {
             if (record.type === "childList") {
                 const relevantNodes = [...record.addedNodes, ...record.removedNodes];
@@ -505,10 +513,22 @@ export function setupCustomScrollbars() {
             } else if (record.type === "attributes") {
                 const target = record.target;
                 if (target instanceof Element && !target.closest(".vc-scrollbar-layer")) {
-                    if (record.attributeName === "class") {
-                        shouldRescan = true;
+                    if (record.attributeName === "style") {
+                        if (isScrollLayoutStyleTarget(target)) {
+                            shouldSync = true;
+                        }
+                    } else if (record.attributeName === "class") {
+                        if (target.matches(SCROLLBAR_SELECTOR) || entries.has(target)) {
+                            shouldRescan = true;
+                        } else if (
+                            target.classList.contains("tab-panel")
+                            || target.classList.contains("dialog")
+                            || target.classList.contains("modal-layer")
+                        ) {
+                            shouldSync = true;
+                        }
                     } else {
-                        scheduleSync();
+                        shouldSync = true;
                     }
                 }
             }
@@ -516,6 +536,8 @@ export function setupCustomScrollbars() {
         }
         if (shouldRescan) {
             scanTargets();
+        } else if (shouldSync) {
+            scheduleSync();
         }
     });
 

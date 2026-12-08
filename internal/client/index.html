@@ -5,6 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VoxCraft Studio</title>
+    <script src="/theme-init.js"></script>
     <link rel="stylesheet" href="/index.css" />
 </head>
 
@@ -147,17 +148,24 @@
                     <h2 class="section-title" data-i18n="levels_section">Níveis</h2>
                     <div class="meter-row">
                         <span class="meter-label" data-i18n="input_lbl">Entrada</span>
-                        <div class="meter-track"><span id="input-meter" class="meter-fill input-fill"></span></div>
+                        <div class="meter-track meter-gate-track">
+                            <span id="input-meter" class="meter-fill input-fill"></span>
+                            <input id="gate-threshold-range" class="meter-gate-range input-gate-range" type="range"
+                                   min="-60" max="-30" step="0.5" value="-44"
+                                   data-param="gate_threshold_db" data-default="-44" data-unit="dB"
+                                   aria-label="Limite do Noise Gate" title="Limite do Noise Gate: -44.0 dB">
+                        </div>
                         <span id="input-db" class="meter-db">0 dB</span>
                     </div>
                     <div class="meter-row">
                         <span class="meter-label" data-i18n="output_lbl">Saída</span>
-                        <div class="meter-track output-gate-track">
+                        <div class="meter-track meter-gate-track">
                             <span id="output-meter" class="meter-fill output-fill"></span>
-                            <input id="gate-threshold-range" class="meter-gate-range" type="range"
-                                   min="-65" max="-15" step="0.5" value="-44"
-                                   data-param="gate_threshold_db" data-default="-44" data-unit="dB"
-                                   aria-label="Limite do Noise Gate" title="Limite do Noise Gate: -44 dB">
+                            <input id="output-gate-threshold-range" class="meter-gate-range output-gate-range" type="range"
+                                   min="-30" max="0" step="0.5" value="0"
+                                   data-param="output_gate_threshold_db" data-default="0" data-unit="dB"
+                                   aria-label="Noise Gate Reverso (Corte de Pico)"
+                                   title="Noise Gate Reverso (Corte de Pico): 0.0 dB">
                         </div>
                         <span id="output-db" class="meter-db">0 dB</span>
                     </div>
@@ -178,7 +186,7 @@
         <div id="modal-layer" class="modal-layer" hidden>
             <div id="modal-backdrop" class="modal-backdrop" aria-hidden="true"></div>
 
-            <dialog id="settings-dialog" class="dialog custom-scrollbar" aria-labelledby="settings-title">
+            <dialog id="settings-dialog" class="dialog" aria-labelledby="settings-title">
                 <section class="dialog-card">
                     <header class="dialog-header">
                         <h2 id="settings-title" data-i18n="settings_title">Configurações</h2>
@@ -190,77 +198,77 @@
                             </svg>
                         </button>
                     </header>
-                    <section class="card settings-group">
-                        <h3 class="section-title" data-i18n="appearance_section">Aparência</h3>
-                        <label class="dialog-field">
-                            <span data-i18n="theme_label">Tema</span>
-                            <select id="theme-select" class="select-input">
-                                <option value="oled" data-i18n="theme_oled">Dark Puro (OLED)</option>
-                                <option value="light" data-i18n="theme_light">Claro (Light)</option>
-                            </select>
-                        </label>
-                        <label class="dialog-field">
-                            <span data-i18n="language_label">Idioma</span>
-                            <select id="language-select" class="select-input">
-                                <option value="pt">Português</option>
-                                <option value="en">English</option>
-                                <option value="es">Español</option>
-                            </select>
-                        </label>
-                    </section>
-
-                    <section class="card settings-group">
-                        <h3 class="section-title" data-i18n="audio_section">Áudio</h3>
-                        <label class="dialog-field">
-                            <span data-i18n="latency">Latência</span>
-                            <select id="latency-select" class="select-input">
-                                <option value="256" data-i18n="lat_ultra">Ultra (256)</option>
-                                <option value="512" selected data-i18n="lat_low">Baixa (512)</option>
-                                <option value="1024" data-i18n="lat_stable">Estável (1024)</option>
-                            </select>
-                        </label>
-                    </section>
-
-                    <section class="card settings-group hotkey-settings">
-                        <h3 class="section-title" data-i18n="hotkey_section">Atalho</h3>
-                        <div class="hotkey-options">
-                            <label class="switch-row">
-                                <input id="hotkey-enabled" type="checkbox" checked />
-                                <span class="switch-track" aria-hidden="true"></span>
-                                <span data-i18n="enable_hotkey">Ativar atalho</span>
+                    <div class="dialog-body custom-scrollbar">
+                        <section class="card settings-group">
+                            <h3 class="section-title" data-i18n="appearance_section">Aparência</h3>
+                            <div class="dialog-field">
+                                <span id="theme-picker-label" data-i18n="theme_label">Tema</span>
+                                <div id="theme-picker" class="theme-picker" role="radiogroup"
+                                     aria-labelledby="theme-picker-label"></div>
+                            </div>
+                            <label class="dialog-field">
+                                <span data-i18n="language_label">Idioma</span>
+                                <select id="language-select" class="select-input">
+                                    <option value="pt">Português</option>
+                                    <option value="en">English</option>
+                                    <option value="es">Español</option>
+                                </select>
                             </label>
-                            <label class="switch-row">
-                                <input id="hotkey-hold" type="checkbox" />
-                                <span class="switch-track" aria-hidden="true"></span>
-                                <span data-i18n="hold_key">Segurar tecla</span>
-                            </label>
-                        </div>
-                        <p id="hotkey-status" class="field-label" role="status" hidden></p>
-                        <div class="hotkey-row">
-                            <button id="hotkey-key" class="button hotkey-key" type="button">F9</button>
-                        </div>
-                        <label class="slider-card hotkey-delay-card">
-                            <span class="slider-head">
-                                <span class="slider-title" data-i18n="ptt_release_delay">Perdurar eco (PTT)</span>
-                                <output id="hotkey-delay-value" class="slider-value">0 ms</output>
-                            </span>
-                            <input id="hotkey-delay" type="range" min="0" max="5000" step="50" value="0"
-                                   data-param="echo_linger_ms" data-default="0" data-factor="1" data-unit="ms" />
-                        </label>
-                    </section>
+                        </section>
 
-                    <section class="card settings-group system-settings">
-                        <h3 class="section-title" data-i18n="system_section">Sistema</h3>
-                        <label class="switch-row">
-                            <input id="autostart-enabled" type="checkbox" disabled />
-                            <span class="switch-track" aria-hidden="true"></span>
-                            <span id="autostart-label" data-i18n="startup_label">Iniciar com o sistema</span>
-                        </label>
-                    </section>
+                        <section class="card settings-group">
+                            <h3 class="section-title" data-i18n="audio_section">Áudio</h3>
+                            <label class="dialog-field">
+                                <span data-i18n="latency">Latência</span>
+                                <select id="latency-select" class="select-input">
+                                    <option value="256" data-i18n="lat_ultra">Ultra (256)</option>
+                                    <option value="512" selected data-i18n="lat_low">Baixa (512)</option>
+                                    <option value="1024" data-i18n="lat_stable">Estável (1024)</option>
+                                </select>
+                            </label>
+                        </section>
+
+                        <section class="card settings-group hotkey-settings">
+                            <h3 class="section-title" data-i18n="hotkey_section">Atalho</h3>
+                            <div class="hotkey-options">
+                                <label class="switch-row">
+                                    <input id="hotkey-enabled" type="checkbox" checked />
+                                    <span class="switch-track" aria-hidden="true"></span>
+                                    <span data-i18n="enable_hotkey">Ativar atalho</span>
+                                </label>
+                                <label class="switch-row">
+                                    <input id="hotkey-hold" type="checkbox" />
+                                    <span class="switch-track" aria-hidden="true"></span>
+                                    <span data-i18n="hold_key">Segurar tecla</span>
+                                </label>
+                            </div>
+                            <p id="hotkey-status" class="field-label" role="status" hidden></p>
+                            <div class="hotkey-row">
+                                <button id="hotkey-key" class="button hotkey-key" type="button">F9</button>
+                            </div>
+                            <label class="slider-card hotkey-delay-card">
+                                <span class="slider-head">
+                                    <span class="slider-title" data-i18n="ptt_release_delay">Perdurar eco (PTT)</span>
+                                    <output id="hotkey-delay-value" class="slider-value">0 ms</output>
+                                </span>
+                                <input id="hotkey-delay" type="range" min="0" max="5000" step="50" value="0"
+                                       data-param="echo_linger_ms" data-default="0" data-factor="1" data-unit="ms" />
+                            </label>
+                        </section>
+
+                        <section class="card settings-group system-settings">
+                            <h3 class="section-title" data-i18n="system_section">Sistema</h3>
+                            <label class="switch-row">
+                                <input id="autostart-enabled" type="checkbox" disabled />
+                                <span class="switch-track" aria-hidden="true"></span>
+                                <span id="autostart-label" data-i18n="startup_label">Iniciar com o sistema</span>
+                            </label>
+                        </section>
+                    </div>
                 </section>
             </dialog>
 
-            <dialog id="updates-dialog" class="dialog custom-scrollbar">
+            <dialog id="updates-dialog" class="dialog">
                 <section class="dialog-card">
                     <header class="dialog-header">
                         <h2 data-i18n="upd_header">Atualização do VoxCraft Studio</h2>
@@ -272,8 +280,10 @@
                             </svg>
                         </button>
                     </header>
-                    <p id="update-status" class="update-status" role="status">As atualizações são verificadas automaticamente ao
-                        iniciar.</p>
+                    <div class="dialog-body custom-scrollbar">
+                        <p id="update-status" class="update-status" role="status">As atualizações são verificadas automaticamente ao
+                            iniciar.</p>
+                    </div>
                     <div class="dialog-actions">
                         <button id="check-updates" class="button button-primary" type="button" data-action="check"
                                 data-i18n="upd_check_btn">Verificar</button>
@@ -283,15 +293,17 @@
                 </section>
             </dialog>
 
-            <dialog id="message-dialog" class="dialog message-dialog custom-scrollbar"
+            <dialog id="message-dialog" class="dialog message-dialog"
                     aria-labelledby="message-title" aria-describedby="message-text">
                 <form id="message-form" class="dialog-card" novalidate>
                     <header class="dialog-header">
                         <h2 id="message-title"></h2>
                     </header>
-                    <p id="message-text" class="message-text"></p>
-                    <input id="message-input" class="message-input" type="text"
-                           aria-labelledby="message-text" autocomplete="off" hidden />
+                    <div class="dialog-body custom-scrollbar">
+                        <p id="message-text" class="message-text"></p>
+                        <input id="message-input" class="message-input" type="text"
+                               aria-labelledby="message-text" autocomplete="off" hidden />
+                    </div>
                     <div class="dialog-actions">
                         <button id="message-cancel" class="button" type="button"
                                 data-close-dialog="message-dialog" data-i18n="cancel">Cancelar</button>
@@ -300,7 +312,7 @@
                 </form>
             </dialog>
 
-            <dialog id="soundpad-trim-dialog" class="dialog soundpad-trim-dialog custom-scrollbar"
+            <dialog id="soundpad-trim-dialog" class="dialog soundpad-trim-dialog"
                     aria-labelledby="soundpad-trim-title">
                 <section class="dialog-card">
                     <header class="dialog-header">
@@ -313,30 +325,32 @@
                             </svg>
                         </button>
                     </header>
-                    <p id="soundpad-trim-name" class="soundpad-trim-name"></p>
-                    <div class="soundpad-trim-wave-wrap">
-                        <canvas id="soundpad-trim-canvas" class="soundpad-trim-canvas"
-                                aria-label="Editor de corte do áudio"></canvas>
-                    </div>
-                    <div class="soundpad-trim-meta">
-                        <span data-i18n="soundpad_trim_selection">Seleção</span>
-                        <output id="soundpad-trim-duration" class="slider-value">0.00 s</output>
-                    </div>
-                    <div class="soundpad-trim-controls">
-                        <label class="slider-card">
-                            <span class="slider-head">
-                                <span class="slider-title" data-i18n="soundpad_trim_start">Início</span>
-                                <output id="soundpad-trim-start-value" class="slider-value">0.00 s</output>
-                            </span>
-                            <input id="soundpad-trim-start" type="range" min="0" max="1000" step="10" value="0" />
-                        </label>
-                        <label class="slider-card">
-                            <span class="slider-head">
-                                <span class="slider-title" data-i18n="soundpad_trim_end">Fim</span>
-                                <output id="soundpad-trim-end-value" class="slider-value">0.00 s</output>
-                            </span>
-                            <input id="soundpad-trim-end" type="range" min="0" max="1000" step="10" value="1000" />
-                        </label>
+                    <div class="dialog-body custom-scrollbar">
+                        <p id="soundpad-trim-name" class="soundpad-trim-name"></p>
+                        <div class="soundpad-trim-wave-wrap">
+                            <canvas id="soundpad-trim-canvas" class="soundpad-trim-canvas"
+                                    aria-label="Editor de corte do áudio"></canvas>
+                        </div>
+                        <div class="soundpad-trim-meta">
+                            <span data-i18n="soundpad_trim_selection">Seleção</span>
+                            <output id="soundpad-trim-duration" class="slider-value">0.00 s</output>
+                        </div>
+                        <div class="soundpad-trim-controls">
+                            <label class="slider-card">
+                                <span class="slider-head">
+                                    <span class="slider-title" data-i18n="soundpad_trim_start">Início</span>
+                                    <output id="soundpad-trim-start-value" class="slider-value">0.00 s</output>
+                                </span>
+                                <input id="soundpad-trim-start" type="range" min="0" max="1000" step="10" value="0" />
+                            </label>
+                            <label class="slider-card">
+                                <span class="slider-head">
+                                    <span class="slider-title" data-i18n="soundpad_trim_end">Fim</span>
+                                    <output id="soundpad-trim-end-value" class="slider-value">0.00 s</output>
+                                </span>
+                                <input id="soundpad-trim-end" type="range" min="0" max="1000" step="10" value="1000" />
+                            </label>
+                        </div>
                     </div>
                     <div class="dialog-actions soundpad-trim-actions">
                         <button id="soundpad-trim-preview" class="button" type="button"

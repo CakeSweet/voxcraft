@@ -317,9 +317,49 @@ class NoiseGateTests(unittest.TestCase):
     def test_gate_threshold_is_global_and_not_saved_in_presets(self):
         from internal.core.src.presets import preset_effect_params
 
-        params = dsp_engine.DSPParams(gate_threshold_db=-52.0)
+        params = dsp_engine.DSPParams(gate_threshold_db=-52.0, output_gate_threshold_db=-12.0)
 
-        self.assertNotIn("gate_threshold_db", preset_effect_params(params))
+        effect_params = preset_effect_params(params)
+        self.assertNotIn("gate_threshold_db", effect_params)
+        self.assertNotIn("output_gate_threshold_db", effect_params)
+
+    def test_output_reverse_gate_cuts_loud_peaks_and_reopens_after_hold(self):
+        engine = dsp_engine.RealTimeDSPEngine(48_000)
+        loud = np.full(512, 0.5, dtype=np.float32)    # ~ -6 dB
+        quiet = np.full(512, 0.05, dtype=np.float32)  # ~ -26 dB
+        hold_blocks = max(1, int(0.14 * engine.sr / len(quiet)))
+
+        # Default 0 dB leaves loud audio open
+        unchanged = engine._apply_output_reverse_gate_unlocked(loud.copy(), 0.0)
+        self.assertTrue(engine.output_gate_is_open)
+        self.assertAlmostEqual(float(np.max(np.abs(unchanged))), 0.5, places=4)
+
+        # Threshold at -12 dB cuts loud (-6 dB) signal quickly
+        for _ in range(4):
+            cut = engine._apply_output_reverse_gate_unlocked(loud.copy(), -12.0)
+        self.assertFalse(engine.output_gate_is_open)
+        self.assertLess(float(np.max(np.abs(cut))), 0.02)
+
+        # Holds closed during hold period, then reopens on quiet signal
+        for _ in range(hold_blocks):
+            engine._apply_output_reverse_gate_unlocked(quiet.copy(), -12.0)
+            self.assertFalse(engine.output_gate_is_open)
+
+        engine._apply_output_reverse_gate_unlocked(quiet.copy(), -12.0)
+        self.assertTrue(engine.output_gate_is_open)
+        for _ in range(25):
+            reopened = engine._apply_output_reverse_gate_unlocked(quiet.copy(), -12.0)
+        self.assertGreater(float(np.max(np.abs(reopened))), 0.045)
+
+    def test_gate_thresholds_enforce_half_scale_limits(self):
+        dsp_engine.DSPParams(gate_threshold_db=-60.0, output_gate_threshold_db=-30.0)
+        dsp_engine.DSPParams(gate_threshold_db=-30.0, output_gate_threshold_db=0.0)
+        with self.assertRaises(ValueError):
+            dsp_engine.DSPParams(gate_threshold_db=-29.5)
+        with self.assertRaises(ValueError):
+            dsp_engine.DSPParams(output_gate_threshold_db=-30.5)
+        with self.assertRaises(ValueError):
+            dsp_engine.DSPParams(output_gate_threshold_db=0.5)
 
 
 class EchoBufferResetTests(unittest.TestCase):

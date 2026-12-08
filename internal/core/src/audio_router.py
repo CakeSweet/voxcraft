@@ -1279,6 +1279,10 @@ class AudioRouter:
         stream, self._mon_stream = self._mon_stream, None
         if stream is not None:
             try:
+                stream.stop()
+            except Exception:
+                pass
+            try:
                 stream.close()
             except Exception:
                 pass

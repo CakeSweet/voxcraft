@@ -463,6 +463,8 @@ class _SpectralPostFilter:
         self._stft_frame_e = np.zeros(fft_size, dtype=np.float32)
         self._stft_frame_yhat = np.zeros(fft_size, dtype=np.float32)
         self._stft_overlap = np.zeros(hop_samples, dtype=np.float32)
+        self._stft_win_buf = np.zeros(fft_size, dtype=np.float32)
+        self._ones_gain = np.ones(self.n_bins, dtype=np.float32)
 
         self._Se_spec = np.zeros(self.n_bins, dtype=np.float32)
         self._Syhat_spec = np.zeros(self.n_bins, dtype=np.float32)
@@ -528,7 +530,8 @@ class _SpectralPostFilter:
         far_only_leak: float,
     ) -> np.ndarray:
         res_floor = float(10.0 ** (strength.res_floor_db / 20.0))
-        Yhat_spec = self._backend.rfft(self._stft_frame_yhat * self._window, n=self.fft_size)
+        np.multiply(self._stft_frame_yhat, self._window, out=self._stft_win_buf)
+        Yhat_spec = self._backend.rfft(self._stft_win_buf, n=self.fft_size)
         pyhat = (Yhat_spec.real * Yhat_spec.real + Yhat_spec.imag * Yhat_spec.imag).astype(np.float32)
 
         self._Stail_spec = (0.78 * self._Stail_spec + 0.22 * pyhat).astype(np.float32)
@@ -591,7 +594,7 @@ class _SpectralPostFilter:
             and past_peak_env > self._derev_slow_env * 1.25
         )
         if not is_decaying_tail or derev_strength <= 0.01:
-            return np.ones(self.n_bins, dtype=np.float32)
+            return self._ones_gain
 
         decay_factor = float(
             np.clip(
@@ -627,7 +630,8 @@ class _SpectralPostFilter:
         self._stft_frame_yhat[hop:] = y_hat_block
         self._stft_prev_yhat[:] = y_hat_block
 
-        E_spec = self._backend.rfft(self._stft_frame_e * self._window, n=self.fft_size)
+        np.multiply(self._stft_frame_e, self._window, out=self._stft_win_buf)
+        E_spec = self._backend.rfft(self._stft_win_buf, n=self.fft_size)
         pe = (E_spec.real * E_spec.real + E_spec.imag * E_spec.imag).astype(np.float32)
 
         if has_far_end:
