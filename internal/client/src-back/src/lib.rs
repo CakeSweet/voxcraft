@@ -13,11 +13,11 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager, State};
-#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+#[cfg(target_os = "macos")]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 mod autostart;
-mod mouse_hotkey;
+mod native_hotkey;
 mod single_instance;
 mod tray;
 mod updater;
@@ -392,27 +392,40 @@ fn is_wayland_session() -> bool {
     }
 }
 
-#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+#[cfg(target_os = "macos")]
+fn emit_hotkey(app: &tauri::AppHandle, state: &str) {
+    let _ = app.emit_to("main", "voxcraft-global-hotkey", state);
+}
+
+#[cfg(target_os = "linux")]
 fn emit_hotkey(app: &tauri::AppHandle, state: &str) {
     let _ = app.emit_to("main", "voxcraft-global-hotkey", state);
 }
 
 #[tauri::command]
-#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux"))]
 async fn configure_native_hotkey(
     app: tauri::AppHandle,
-    mouse_hotkeys: State<'_, mouse_hotkey::MouseHotkeyManager>,
+    native_hotkeys: State<'_, native_hotkey::NativeHotkeyManager>,
     shortcut: String,
     enabled: bool,
 ) -> Result<(), String> {
     if is_wayland_session() {
         return Err("atalhos nativos indisponíveis nesta sessão Wayland".into());
     }
-    if mouse_hotkey::is_mouse_shortcut(&shortcut) {
-        return mouse_hotkeys.set_bypass(&app, if enabled { Some(shortcut.as_str()) } else { None });
-    }
-    if enabled {
-        let _ = mouse_hotkeys.set_bypass(&app, None);
+    native_hotkeys.set_bypass(&app, if enabled { Some(shortcut.as_str()) } else { None })
+}
+
+#[tauri::command]
+#[cfg(target_os = "macos")]
+async fn configure_native_hotkey(
+    app: tauri::AppHandle,
+    native_hotkeys: State<'_, native_hotkey::NativeHotkeyManager>,
+    shortcut: String,
+    enabled: bool,
+) -> Result<(), String> {
+    if native_hotkey::is_mouse_shortcut(&shortcut) {
+        return native_hotkeys.set_bypass(&app, if enabled { Some(shortcut.as_str()) } else { None });
     }
     let manager = app.global_shortcut();
     let result = if enabled {
@@ -437,6 +450,7 @@ struct SoundpadShortcutEntry {
     shortcut: String,
 }
 
+#[cfg(target_os = "macos")]
 #[derive(Default)]
 struct SoundpadShortcutState(Mutex<Vec<String>>);
 
@@ -448,16 +462,38 @@ struct WaylandShortcutsResult {
 }
 
 #[tauri::command]
-#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux"))]
 async fn configure_soundpad_hotkeys(
     app: tauri::AppHandle,
-    state: State<'_, SoundpadShortcutState>,
-    mouse_hotkeys: State<'_, mouse_hotkey::MouseHotkeyManager>,
+    native_hotkeys: State<'_, native_hotkey::NativeHotkeyManager>,
     entries: Vec<SoundpadShortcutEntry>,
 ) -> Result<HashMap<String, String>, String> {
     if is_wayland_session() {
         return Err("atalhos nativos indisponíveis nesta sessão Wayland".into());
     }
+    let active_entries: Vec<(String, String)> = entries
+        .into_iter()
+        .filter_map(|entry| {
+            let shortcut = entry.shortcut.trim().to_string();
+            let sound_id = entry.id.trim().to_string();
+            if shortcut.is_empty() || sound_id.is_empty() {
+                None
+            } else {
+                Some((sound_id, shortcut))
+            }
+        })
+        .collect();
+    Ok(native_hotkeys.set_soundpad(&app, &active_entries))
+}
+
+#[tauri::command]
+#[cfg(target_os = "macos")]
+async fn configure_soundpad_hotkeys(
+    app: tauri::AppHandle,
+    state: State<'_, SoundpadShortcutState>,
+    native_hotkeys: State<'_, native_hotkey::NativeHotkeyManager>,
+    entries: Vec<SoundpadShortcutEntry>,
+) -> Result<HashMap<String, String>, String> {
     let manager = app.global_shortcut();
     let mut active = state
         .0
@@ -474,7 +510,7 @@ async fn configure_soundpad_hotkeys(
         if shortcut.is_empty() || sound_id.is_empty() {
             continue;
         }
-        if mouse_hotkey::is_mouse_shortcut(&shortcut) {
+        if native_hotkey::is_mouse_shortcut(&shortcut) {
             mouse_entries.push((sound_id, shortcut));
             continue;
         }
@@ -490,7 +526,7 @@ async fn configure_soundpad_hotkeys(
             }
         }
     }
-    errors.extend(mouse_hotkeys.set_soundpad(&app, &mouse_entries));
+    errors.extend(native_hotkeys.set_soundpad(&app, &mouse_entries));
     Ok(errors)
 }
 
@@ -934,8 +970,8 @@ pub(crate) fn shutdown_runtime_resources(app: &tauri::AppHandle) {
     if let Some(pending_rpm) = app.try_state::<updater::PendingRpmUpdate>() {
         pending_rpm.clear();
     }
-    if let Some(mouse_hotkeys) = app.try_state::<mouse_hotkey::MouseHotkeyManager>() {
-        mouse_hotkeys.shutdown();
+    if let Some(native_hotkeys) = app.try_state::<native_hotkey::NativeHotkeyManager>() {
+        native_hotkeys.shutdown();
     }
     #[cfg(target_os = "linux")]
     if let Some(portal_shortcuts) = app.try_state::<PortalShortcutState>() {
@@ -955,12 +991,8 @@ pub fn run() {
     let setup_exiting = Arc::clone(&app_exiting);
 
     let builder = tauri::Builder::default();
-    #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
-    let builder = if is_wayland_session() {
-        builder
-    } else {
-        builder.plugin(tauri_plugin_global_shortcut::Builder::new().build())
-    };
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             get_runtime_status,
@@ -1000,8 +1032,9 @@ pub fn run() {
             app.manage(InstanceGuardState::new(Arc::clone(&setup_guard)));
             app.manage(core);
             app.manage(updater::PendingRpmUpdate::default());
+            #[cfg(target_os = "macos")]
             app.manage(SoundpadShortcutState::default());
-            app.manage(mouse_hotkey::MouseHotkeyManager::default());
+            app.manage(native_hotkey::NativeHotkeyManager::default());
             #[cfg(target_os = "linux")]
             app.manage(PortalShortcutState::default());
 

@@ -1,6 +1,6 @@
 (() => {
   const REPO = "CakeSweet/voxcraft";
-  const DEFAULT_VERSION = "2.5.14";
+  const DEFAULT_VERSION = "2.5.15";
 
   const PRESET_GROUPS = [
     {

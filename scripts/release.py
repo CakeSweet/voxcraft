@@ -177,7 +177,7 @@ def apply_version(version: str, *, only_if_newer: bool = False) -> bool:
         )
         _replace_once(
             docs_index,
-            r'(id="dlMetaLine">Versão )v[^\s<]+',
+            r'(id="dlMetaLine">(?:Versão )?)v[^\s<]+',
             rf"\g<1>v{version}",
         )
     return True
