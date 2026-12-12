@@ -644,6 +644,9 @@ function applyLanguage(nextLanguage) {
     document.querySelectorAll("[data-option-label]").forEach((option) => {
         option.textContent = t(option.dataset.optionLabel);
     });
+    document.querySelectorAll("[data-group-label]").forEach((group) => {
+        group.label = t(group.dataset.groupLabel);
+    });
     document.querySelectorAll("[data-tab-label]").forEach((button) => {
         button.textContent = t(button.dataset.tabLabel);
     });
@@ -666,82 +669,49 @@ function applyLanguage(nextLanguage) {
 }
 
 function buildThemePicker() {
-    const container = document.querySelector("#theme-picker");
-    if (!container) return;
-    container.replaceChildren();
+    const select = document.querySelector("#theme-select");
+    if (!select) return;
+    select.replaceChildren();
 
     THEME_GROUPS.forEach((group) => {
         const groupThemes = THEMES.filter((entry) => entry.group === group.id);
         if (!groupThemes.length) return;
 
-        const section = document.createElement("div");
-        section.className = "theme-group";
-
-        const heading = document.createElement("div");
-        heading.className = "theme-group-label";
-        heading.dataset.i18n = group.labelKey;
-        heading.textContent = t(group.labelKey);
-
-        const grid = document.createElement("div");
-        grid.className = "theme-grid";
+        const optgroup = document.createElement("optgroup");
+        optgroup.dataset.groupLabel = group.labelKey;
+        optgroup.label = t(group.labelKey);
 
         groupThemes.forEach((entry) => {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "theme-option";
-            button.dataset.themeOption = entry.id;
-            button.setAttribute("role", "radio");
-            button.setAttribute("aria-checked", String(entry.id === theme));
-
-            const swatch = document.createElement("span");
-            swatch.className = "theme-swatch";
-            swatch.setAttribute("aria-hidden", "true");
-            entry.swatches.forEach((hex) => {
-                const chip = document.createElement("span");
-                chip.style.backgroundColor = hex;
-                swatch.append(chip);
-            });
-
-            const name = document.createElement("span");
-            name.className = "theme-option-name";
-            name.dataset.i18n = entry.labelKey;
-            name.textContent = t(entry.labelKey);
-
-            button.append(swatch, name);
-            button.addEventListener("click", () => applyTheme(entry.id));
-            grid.append(button);
+            const option = document.createElement("option");
+            option.value = entry.id;
+            option.dataset.optionLabel = entry.labelKey;
+            option.textContent = t(entry.labelKey);
+            optgroup.append(option);
         });
 
-        section.append(heading, grid);
-        container.append(section);
+        select.append(optgroup);
     });
 
-    container.addEventListener("keydown", (event) => {
-        const options = [...container.querySelectorAll("[data-theme-option]")];
-        const currentIndex = options.indexOf(document.activeElement);
-        if (currentIndex < 0 || !options.length) return;
-        let nextIndex = -1;
-        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-            nextIndex = (currentIndex + 1) % options.length;
-        } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-            nextIndex = (currentIndex - 1 + options.length) % options.length;
-        }
-        if (nextIndex >= 0) {
-            event.preventDefault();
-            const target = options[nextIndex];
-            applyTheme(target.dataset.themeOption);
-            target.focus();
-        }
-    });
+    if (!select.dataset.boundThemeChange) {
+        select.dataset.boundThemeChange = "true";
+        select.addEventListener("change", (event) => applyTheme(event.target.value));
+    }
+    syncThemePickerSelection();
 }
 
 function syncThemePickerSelection() {
-    document.querySelectorAll("[data-theme-option]").forEach((button) => {
-        const active = button.dataset.themeOption === theme;
-        button.classList.toggle("is-active", active);
-        button.setAttribute("aria-checked", String(active));
-        button.tabIndex = active ? 0 : -1;
-    });
+    const select = document.querySelector("#theme-select");
+    if (select) select.value = theme;
+
+    const swatch = document.querySelector("#theme-active-swatch");
+    if (swatch) {
+        const meta = getThemeMeta(theme);
+        swatch.replaceChildren(...meta.swatches.map((hex) => {
+            const chip = document.createElement("span");
+            chip.style.backgroundColor = hex;
+            return chip;
+        }));
+    }
 }
 
 function readThemeCanvasColors() {

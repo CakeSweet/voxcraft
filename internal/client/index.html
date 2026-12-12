@@ -201,11 +201,13 @@
                     <div class="dialog-body custom-scrollbar">
                         <section class="card settings-group">
                             <h3 class="section-title" data-i18n="appearance_section">Aparência</h3>
-                            <div class="dialog-field">
-                                <span id="theme-picker-label" data-i18n="theme_label">Tema</span>
-                                <div id="theme-picker" class="theme-picker" role="radiogroup"
-                                     aria-labelledby="theme-picker-label"></div>
-                            </div>
+                            <label class="dialog-field">
+                                <span class="theme-field-head">
+                                    <span data-i18n="theme_label">Tema</span>
+                                    <span id="theme-active-swatch" class="theme-swatch" aria-hidden="true"></span>
+                                </span>
+                                <select id="theme-select" class="select-input"></select>
+                            </label>
                             <label class="dialog-field">
                                 <span data-i18n="language_label">Idioma</span>
                                 <select id="language-select" class="select-input">

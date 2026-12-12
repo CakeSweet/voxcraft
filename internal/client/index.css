@@ -953,6 +953,12 @@ select {
     color: var(--text-primary);
 }
 
+.select-input optgroup {
+    background: var(--card-bg);
+    color: var(--text-subtle);
+    font-weight: 600;
+}
+
 .preset-select {
     height: 40px;
     flex: 1 1 auto;
@@ -2632,93 +2638,17 @@ input[type="range"]:hover:not(:disabled)::-moz-range-thumb {
     width: 100%;
 }
 
-/* ---------- Theme Picker Grid (Flat 1px Architectural Tiles) ---------- */
-
-.theme-picker {
+.theme-field-head {
     display: flex;
-    flex-direction: column;
-    border: 1px solid var(--hairline);
-    background: var(--panel-bg);
-}
-
-.theme-group + .theme-group {
-    border-top: 1px solid var(--hairline);
-}
-
-.theme-group-label {
-    padding: 6px 10px;
-    border-bottom: 1px solid var(--hairline);
-    background: var(--card-bg);
-    color: var(--text-subtle);
-    font-size: 9.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
-
-.theme-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.theme-option {
-    position: relative;
-    display: flex;
-    min-height: 36px;
     align-items: center;
-    gap: 9px;
-    padding: 7px 10px;
-    border: 0;
-    border-right: 1px solid var(--hairline);
-    border-bottom: 1px solid var(--hairline);
-    border-radius: 0;
-    background: var(--panel-bg);
-    color: var(--text-body);
-    font-family: inherit;
-    font-size: 10.5px;
-    font-weight: 500;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color 110ms ease, color 110ms ease;
-}
-
-.theme-option:nth-child(2n) {
-    border-right: 0;
-}
-
-.theme-option:nth-child(2n):last-child,
-.theme-option:nth-child(odd):nth-last-child(2) {
-    border-bottom: 0;
-}
-
-.theme-option:nth-child(odd):last-child {
-    grid-column: 1 / -1;
-    border-right: 0;
-    border-bottom: 0;
-}
-
-.theme-option:hover {
-    background: var(--card-bg);
-    color: var(--text-primary);
-}
-
-.theme-option.is-active {
-    background: var(--subcard-bg);
-    color: var(--text-primary);
-    font-weight: 600;
-    box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.theme-option:focus-visible {
-    z-index: 1;
-    outline: 1px solid var(--accent);
-    outline-offset: -1px;
+    justify-content: space-between;
+    gap: 8px;
 }
 
 .theme-swatch {
     display: inline-grid;
     width: 24px;
-    height: 14px;
+    height: 12px;
     flex: 0 0 auto;
     grid-template-columns: 1fr 1fr 1fr;
     border: 1px solid var(--control-border);
@@ -2728,14 +2658,6 @@ input[type="range"]:hover:not(:disabled)::-moz-range-thumb {
     display: block;
     width: 100%;
     height: 100%;
-}
-
-.theme-option-name {
-    min-width: 0;
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .hotkey-options {
